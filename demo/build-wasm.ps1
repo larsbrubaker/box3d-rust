@@ -1,4 +1,4 @@
-Push-Location $PSScriptRoot/wasm
+Push-Location $PSScriptRoot/native
 
 # wasm-pack runs binaryen `wasm-opt` when enabled in Cargo.toml. Local Windows
 # often lacks it on PATH; fall back so `bun run build:wasm` still succeeds.

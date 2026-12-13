@@ -87,6 +87,8 @@ pub fn des_joint(r: &mut SnapReader<'_>) -> Joint {
             7 => JointType::Weld,
             9 => JointType::Mover,
             10 => JointType::Pogo,
+            11 => JointType::MotionLock,
+            12 => JointType::Tire,
             _ => JointType::Wheel,
         },
         generation: r.u16(),
@@ -337,6 +339,70 @@ pub fn ser_joint_sim(buf: &mut RecBuffer, s: &JointSim) {
             buf.append_i32(j.index_b);
             buf.append_f32(j.linear_mass);
         }
+        JointUnion::Tire(j) => {
+            buf.append_i32(s.type_ as i32);
+            buf.append_f32(j.radius);
+            buf.append_f32(j.half_width);
+            buf.append_f32(j.max_suspension_length);
+            buf.append_f32(j.rest_length);
+            buf.append_f32(j.suspension_hertz);
+            buf.append_f32(j.suspension_damping_ratio);
+            buf.append_f32(j.bump_damping_ratio);
+            buf.append_f32(j.max_suspension_force);
+            buf.append_f32(j.bump_stop_hertz);
+            buf.append_f32(j.bump_stop_damping_ratio);
+            buf.append_f32(j.lateral_friction);
+            buf.append_f32(j.rolling_friction);
+            buf.append_f32(j.rolling_resistance);
+            buf.append_f32(j.brake_force);
+            buf.append_f32(j.force_height);
+            buf.append_f32(j.suspension_impulse);
+            buf.append_f32(j.stop_impulse);
+            buf.append_f32(j.lateral_impulse);
+            buf.append_f32(j.rolling_impulse);
+            buf.append_f32(j.cosine);
+            buf.append_f32(j.contact_radius);
+            buf.append_f32(j.normal_mass);
+            buf.append_f32(j.lateral_mass);
+            buf.append_f32(j.rolling_mass);
+            buf.append_bool(j.saturated);
+            buf.append_i32(j.index_a);
+            buf.append_i32(j.index_b);
+            buf.append_vec3(j.local_normal);
+            buf.append_vec3(j.origin);
+            buf.append_vec3(j.mount);
+            buf.append_vec3(j.axis);
+            buf.append_vec3(j.normal);
+            buf.append_vec3(j.delta_center);
+            buf.append_vec3(j.anchor_a);
+            buf.append_vec3(j.anchor_b);
+            buf.append_vec3(j.friction_anchor);
+            buf.append_vec3(j.lateral);
+            buf.append_vec3(j.rolling);
+            buf.append_softness(j.spring);
+            buf.append_softness(j.bump);
+            buf.append_softness(j.stop);
+        }
+        JointUnion::MotionLock(j) => {
+            buf.append_i32(s.type_ as i32);
+            for flag in j.locked {
+                buf.append_bool(flag);
+            }
+            buf.append_bool(j.angular);
+            buf.append_vec3(j.linear_impulse);
+            buf.append_vec2(j.angular_impulse);
+            for i in j.indices {
+                buf.append_i32(i);
+            }
+            for t in j.frames {
+                buf.append_transform(t);
+            }
+            buf.append_vec3(j.separation);
+            for v in j.perp {
+                buf.append_vec3(v);
+            }
+            buf.append_bool(j.diagonal);
+        }
         JointUnion::Pogo(j) => {
             buf.append_i32(s.type_ as i32);
             buf.append_vec3(j.normal);
@@ -376,6 +442,8 @@ pub fn des_joint_sim(r: &mut SnapReader<'_>) -> JointSim {
         7 => JointType::Weld,
         9 => JointType::Mover,
         10 => JointType::Pogo,
+        11 => JointType::MotionLock,
+        12 => JointType::Tire,
         _ => JointType::Wheel,
     };
     let local_frame_a = r.transform();
@@ -608,6 +676,60 @@ pub fn des_joint_sim(r: &mut SnapReader<'_>) -> JointSim {
             index_a: r.i32(),
             index_b: r.i32(),
             linear_mass: r.f32(),
+        }),
+        12 => JointUnion::Tire(crate::joint::TireJoint {
+            radius: r.f32(),
+            half_width: r.f32(),
+            max_suspension_length: r.f32(),
+            rest_length: r.f32(),
+            suspension_hertz: r.f32(),
+            suspension_damping_ratio: r.f32(),
+            bump_damping_ratio: r.f32(),
+            max_suspension_force: r.f32(),
+            bump_stop_hertz: r.f32(),
+            bump_stop_damping_ratio: r.f32(),
+            lateral_friction: r.f32(),
+            rolling_friction: r.f32(),
+            rolling_resistance: r.f32(),
+            brake_force: r.f32(),
+            force_height: r.f32(),
+            suspension_impulse: r.f32(),
+            stop_impulse: r.f32(),
+            lateral_impulse: r.f32(),
+            rolling_impulse: r.f32(),
+            cosine: r.f32(),
+            contact_radius: r.f32(),
+            normal_mass: r.f32(),
+            lateral_mass: r.f32(),
+            rolling_mass: r.f32(),
+            saturated: r.bool(),
+            index_a: r.i32(),
+            index_b: r.i32(),
+            local_normal: r.vec3(),
+            origin: r.vec3(),
+            mount: r.vec3(),
+            axis: r.vec3(),
+            normal: r.vec3(),
+            delta_center: r.vec3(),
+            anchor_a: r.vec3(),
+            anchor_b: r.vec3(),
+            friction_anchor: r.vec3(),
+            lateral: r.vec3(),
+            rolling: r.vec3(),
+            spring: r.softness(),
+            bump: r.softness(),
+            stop: r.softness(),
+        }),
+        11 => JointUnion::MotionLock(crate::joint::MotionLockJoint {
+            locked: [r.bool(), r.bool(), r.bool()],
+            angular: r.bool(),
+            linear_impulse: r.vec3(),
+            angular_impulse: r.vec2(),
+            indices: [r.i32(), r.i32()],
+            frames: [r.transform(), r.transform()],
+            separation: r.vec3(),
+            perp: [r.vec3(), r.vec3()],
+            diagonal: r.bool(),
         }),
         10 => JointUnion::Pogo(PogoJoint {
             normal: r.vec3(),

@@ -19,34 +19,51 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: box3d-rust
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-gui
+          path: agg-gui
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-rust
+          path: agg-rust
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/tess2-rust
+          path: tess2-rust
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Test Studio scenes, interactions and shaders
+        run: cargo test --manifest-path box3d-rust/demo/native/Cargo.toml
+
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
 
       - name: Build WASM
-        run: wasm-pack build demo/wasm --target web --out-dir ../public/pkg --no-typescript
+        run: wasm-pack build box3d-rust/demo/native --target web --out-dir ../public/pkg --no-typescript
 
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
 
       - name: Install demo dependencies
-        run: cd demo && bun install
+        run: cd box3d-rust/demo && bun install
 
       - name: Test demo (registry <-> scenes guard)
-        run: cd demo && bun test
+        run: cd box3d-rust/demo && bun test
 
       - name: Build static site
-        run: cd demo && bun run build
+        run: cd box3d-rust/demo && bun run build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: demo/dist
+          path: box3d-rust/demo/dist
 
   deploy:
     needs: build

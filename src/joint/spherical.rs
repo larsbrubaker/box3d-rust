@@ -312,24 +312,17 @@ pub fn get_spherical_joint_force(world: &World, base: &JointSim) -> Vec3 {
 
 /// (b3GetSphericalJointTorque)
 pub fn get_spherical_joint_torque(world: &World, base: &JointSim) -> Vec3 {
-    let xf_a = get_body_transform(world, base.body_id_a);
-    let xf_b = get_body_transform(world, base.body_id_b);
-    let q_a = mul_quat(xf_a.q, base.local_frame_a.q);
-    let q_b = mul_quat(xf_b.q, base.local_frame_b.q);
-
-    // Cone axis is the z-axis of body A.
-    let cone_axis = rotate_vector(q_a, VEC3_AXIS_Z);
-    let twist_axis = rotate_vector(q_b, VEC3_AXIS_Z);
-    let swing_axis = normalize(cross(cone_axis, twist_axis));
-
     let joint = base.spherical();
-    let mut impulse = add(joint.spring_impulse, joint.motor_impulse);
-    impulse = mul_add(
+    let impulse = mul_sub(
+        joint.spring_impulse + joint.motor_impulse,
+        joint.swing_impulse,
+        joint.swing_axis,
+    );
+    let impulse = mul_add(
         impulse,
         joint.lower_twist_impulse - joint.upper_twist_impulse,
-        twist_axis,
+        joint.twist_jacobian,
     );
-    impulse = mul_add(impulse, joint.swing_impulse, swing_axis);
     mul_sv(world.inv_h, impulse)
 }
 
@@ -433,6 +426,7 @@ pub fn prepare_spherical_joint(world: &World, base: &mut JointSim, context: &Ste
         MAT3_ZERO
     };
 
+    let fixed = base.fixed_rotation;
     let joint = base.spherical_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -456,6 +450,8 @@ pub fn prepare_spherical_joint(world: &World, base: &mut JointSim, context: &Ste
 
     if !context.enable_warm_starting {
         joint.linear_impulse = VEC3_ZERO;
+    }
+    if !context.enable_warm_starting || fixed {
         joint.motor_impulse = VEC3_ZERO;
         joint.spring_impulse = VEC3_ZERO;
         joint.swing_impulse = 0.0;
@@ -595,8 +591,8 @@ pub fn solve_spherical_joint(
         }
 
         if joint.enable_motor {
-            // todo it might be more accurate to have the motor velocity in frameA due to sub-stepping.
-            let mut lambda = neg(mul_mv(joint.rotation_mass, sub(cdot, joint.motor_velocity)));
+            let target = rotate_vector(quat_a, joint.motor_velocity);
+            let mut lambda = neg(mul_mv(joint.rotation_mass, sub(cdot, target)));
             let mut new_impulse = add(joint.motor_impulse, lambda);
             let len = length(new_impulse);
             let max_impulse = joint.max_motor_torque * context.h;

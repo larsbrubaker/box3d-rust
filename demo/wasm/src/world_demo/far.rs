@@ -457,3 +457,10 @@ crate::demo_world_toggles! {
     set_enable_continuous: world_far_set_enable_continuous,
     set_recycle_distance: world_far_set_recycle_distance,
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_far(|s| visit(&mut s.world, s.base))
+}

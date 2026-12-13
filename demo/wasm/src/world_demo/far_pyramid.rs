@@ -340,3 +340,10 @@ pub fn world_far_pyramid_destroy_body_index(body_index: i32) -> u32 {
         1
     })
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_far(|s| visit(&mut s.world, s.base))
+}

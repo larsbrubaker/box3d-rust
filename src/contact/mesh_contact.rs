@@ -10,6 +10,7 @@
 use super::mesh_cache::{collect_triangle_indices, refresh_cache};
 use super::mesh_triangles::{collide_mesh_triangles, ConvexShape, MeshClusters};
 use super::{contact_flags, ContactGeometry, MeshContact, TriangleCache};
+use crate::constants::MAX_MANIFOLDS;
 use crate::constants::{mesh_rest_offset, speculative_distance, MAX_MANIFOLD_POINTS};
 use crate::core::NULL_INDEX;
 use crate::geometry::{ShapeType, Sphere};
@@ -94,6 +95,7 @@ pub fn compute_mesh_manifolds(
         enable_speculative,
         handle_ghosts,
         is_fast,
+        MAX_MANIFOLDS,
         Some(&mut world.task_contexts[worker_index as usize]),
     );
 
@@ -109,23 +111,14 @@ pub fn compute_mesh_manifolds(
 
     let rest_offset = mesh_rest_offset();
 
-    // Make a temporary copy of previous manifolds
-    let mut old_manifolds = world.contacts[contact_id as usize].manifolds.clone();
-    let old_manifold_count = old_manifolds.len() as i32;
-
-    {
-        // Resize manifolds if needed, otherwise mem zero them.
-        let contact = &mut world.contacts[contact_id as usize];
-        if old_manifold_count != cluster_count as i32 {
-            contact.manifolds = vec![Manifold::default(); cluster_count];
-        } else {
-            for m in &mut contact.manifolds {
-                *m = Manifold::default();
-            }
-        }
-    }
-
-    let mut consumed = vec![false; old_manifold_count.max(0) as usize];
+    // Keep warm-start data on the stack and reuse the contact allocation.
+    let contact = &mut world.contacts[contact_id as usize];
+    let old_manifold_count = contact.manifolds.len() as i32;
+    let mut old_manifolds = [Manifold::default(); MAX_MANIFOLDS];
+    old_manifolds[..contact.manifolds.len()].copy_from_slice(&contact.manifolds);
+    contact.manifolds.clear();
+    contact.manifolds.resize(cluster_count, Manifold::default());
+    let mut consumed = [false; MAX_MANIFOLDS];
 
     let matrix_b = make_matrix_from_quat(xf_b.q);
     let offset_a = sub_pos(xf_b.p, xf_a.p);
@@ -382,6 +375,7 @@ fn collide_mesh_and_shape(
         enable_speculative,
         handle_ghosts,
         false,
+        MAX_MANIFOLDS.min(manifolds.len()),
         None,
     );
 

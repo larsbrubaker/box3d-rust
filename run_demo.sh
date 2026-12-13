@@ -23,7 +23,7 @@ if [ ! -d node_modules ]; then
 fi
 
 echo "[run_demo] Building WASM from the Rust port..."
-( cd wasm && wasm-pack build --target web --out-dir ../public/pkg --no-typescript )
+( cd native && wasm-pack build --target web --out-dir ../public/pkg --no-typescript )
 
 # Open the browser shortly after the server has had time to start.
 ( sleep 2

@@ -15,10 +15,10 @@
 //! SPDX-FileCopyrightText: 2025 Erin Catto
 //! SPDX-License-Identifier: MIT
 
-mod card;
-mod cylinder;
-mod dominoes;
-mod edge;
+pub(crate) mod card;
+pub(crate) mod cylinder;
+pub(crate) mod dominoes;
+pub(crate) mod edge;
 
 use crate::sim_demo::{new_sim, stop_recording_if_any, with_sim, SimBody, SimState, SIM};
 use box3d_rust::body::create_body;

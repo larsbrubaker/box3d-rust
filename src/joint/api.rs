@@ -190,6 +190,8 @@ pub fn joint_get_constraint_force(world: &World, joint_id: JointId) -> Vec3 {
         JointType::Weld => get_weld_joint_force(world, &base),
         JointType::Wheel => get_wheel_joint_force(world, &base),
         JointType::Mover => get_mover_joint_force(world, &base),
+        JointType::Tire => world.inv_h * base.tire().impulse(),
+        JointType::MotionLock => super::get_motion_lock_joint_force(world, &base),
         JointType::Pogo => get_pogo_joint_force(world, &base),
     }
 }
@@ -232,7 +234,10 @@ pub fn joint_get_constraint_torque(world: &mut World, joint_id: JointId) -> Vec3
             let base = joint_sim_copy(world, id);
             get_wheel_joint_torque(world, &base)
         }
-        JointType::Mover | JointType::Pogo => VEC3_ZERO,
+        JointType::MotionLock => {
+            super::get_motion_lock_joint_torque(world, &joint_sim_copy(world, id))
+        }
+        JointType::Mover | JointType::Tire | JointType::Pogo => VEC3_ZERO,
     }
 }
 
@@ -277,9 +282,20 @@ pub fn joint_get_linear_separation(world: &World, joint_id: JointId) -> f32 {
     let dp = sub_pos(p_b, p_a);
 
     match type_ {
+        JointType::MotionLock => {
+            let q = crate::math_functions::mul_quat(xf_a.q, base.local_frame_a.q);
+            let v = crate::math_functions::inv_rotate_vector(q, dp);
+            let [x, y, z] = base.motion_lock().locked;
+            length(Vec3 {
+                x: if x { v.x } else { 0. },
+                y: if y { v.y } else { 0. },
+                z: if z { v.z } else { 0. },
+            })
+        }
         JointType::Parallel
         | JointType::Motor
         | JointType::Mover
+        | JointType::Tire
         | JointType::Pogo
         | JointType::Filter => 0.0,
         JointType::Distance => {
@@ -366,6 +382,14 @@ pub fn joint_get_angular_separation(world: &World, joint_id: JointId) -> f32 {
     let mut rel_q = inv_mul_quat(xf_a.q, xf_b.q);
 
     match type_ {
+        JointType::MotionLock => {
+            if base.motion_lock().angular {
+                rel_q.v.z = 0.;
+                get_quat_angle(rel_q)
+            } else {
+                0.
+            }
+        }
         JointType::Parallel => {
             // Remove hinge angle
             rel_q.v.z = 0.0;
@@ -374,6 +398,7 @@ pub fn joint_get_angular_separation(world: &World, joint_id: JointId) -> f32 {
         JointType::Distance
         | JointType::Motor
         | JointType::Mover
+        | JointType::Tire
         | JointType::Pogo
         | JointType::Filter => 0.0,
         JointType::Prismatic => get_quat_angle(rel_q),

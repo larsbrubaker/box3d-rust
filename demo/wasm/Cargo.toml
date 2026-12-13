@@ -7,7 +7,7 @@ license = "MIT"
 publish = false
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 box3d-rust = { path = "../.." }
@@ -21,3 +21,6 @@ wasm-opt = ["-O3"]
 
 [lints]
 workspace = true
+
+[features]
+studio = []

@@ -559,3 +559,10 @@ pub fn character_follow_target() -> Vec<f32> {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
+}

@@ -61,7 +61,7 @@ pub fn compute_cos_sin(radians: f32) -> Vec<f32> {
 }
 
 /// Deterministic arctangent from the ported `b3Atan2`.
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "studio"), wasm_bindgen)]
 pub fn atan2(y: f32, x: f32) -> f32 {
     m::atan2(y, x)
 }
@@ -96,3 +96,7 @@ pub fn polygon_points(sides: u32, radius: f32, angle: f32, cx: f32, cy: f32) -> 
     }
     out
 }
+
+/// Shared Rust entry points for the Studio desktop and browser shells.
+#[cfg(feature = "studio")]
+pub mod studio;

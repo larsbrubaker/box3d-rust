@@ -55,10 +55,10 @@ thread_local! {
 /// interaction shell (`world` / `bodies` / `grab`) and the pose/hash exports work
 /// for every scene without a per-scene state type.
 enum Scene {
-    FallingRagdolls(FallingRagdollData),
-    WavePile(WavePileData),
-    QuerySpawn(QuerySpawnData),
-    MeshDrop(MeshDropData),
+    FallingRagdolls(Box<FallingRagdollData>),
+    WavePile(Box<WavePileData>),
+    QuerySpawn(Box<QuerySpawnData>),
+    MeshDrop(Box<MeshDropData>),
 }
 
 impl Scene {
@@ -225,7 +225,7 @@ pub fn determinism_reset() -> u32 {
         let n = bodies.len() as u32;
         *cell.borrow_mut() = Some(DetState {
             world,
-            scene: Scene::FallingRagdolls(data),
+            scene: Scene::FallingRagdolls(Box::new(data)),
             bodies,
             ground_edges,
             grab: MouseGrab::default(),
@@ -280,7 +280,7 @@ pub fn determinism_reset_wave_pile() -> u32 {
         let n = bodies.len() as u32;
         *cell.borrow_mut() = Some(DetState {
             world,
-            scene: Scene::WavePile(data),
+            scene: Scene::WavePile(Box::new(data)),
             bodies,
             ground_edges,
             grab: MouseGrab::default(),
@@ -310,7 +310,7 @@ pub fn determinism_reset_query_spawn() -> u32 {
         // determinism_step), so the render list starts empty.
         *cell.borrow_mut() = Some(DetState {
             world,
-            scene: Scene::QuerySpawn(data),
+            scene: Scene::QuerySpawn(Box::new(data)),
             bodies: Vec::new(),
             ground_edges: Vec::new(),
             grab: MouseGrab::default(),
@@ -401,7 +401,7 @@ pub fn determinism_reset_mesh_drop() -> u32 {
         let n = bodies.len() as u32;
         *cell.borrow_mut() = Some(DetState {
             world,
-            scene: Scene::MeshDrop(data),
+            scene: Scene::MeshDrop(Box::new(data)),
             bodies,
             ground_edges,
             grab: MouseGrab::default(),
@@ -544,4 +544,11 @@ crate::demo_world_toggles! {
     set_enable_warm_starting: determinism_set_enable_warm_starting,
     set_enable_continuous: determinism_set_enable_continuous,
     set_recycle_distance: determinism_set_recycle_distance,
+}
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
 }

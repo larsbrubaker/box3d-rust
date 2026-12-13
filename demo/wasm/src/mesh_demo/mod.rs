@@ -518,3 +518,24 @@ crate::demo_world_toggles! {
     set_enable_continuous: mesh_set_enable_continuous,
     set_recycle_distance: mesh_set_recycle_distance,
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, s.base))
+}
+
+/// Preview the first mesh outside the timed benchmark loop.
+#[cfg(feature = "studio")]
+pub fn benchmark_preview() -> Vec<f32> {
+    with_state(|s| {
+        s.bench_meshes
+            .first()
+            .and_then(|temp| {
+                crate::obj_loader::build_mesh_from_temp(temp, true, false, true, 0.0015, None)
+            })
+            .map(|m| crate::vis::mesh_triangle_edges(&m, box3d_rust::math_functions::VEC3_ONE))
+            .unwrap_or_default()
+    })
+}

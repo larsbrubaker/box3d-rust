@@ -571,3 +571,10 @@ pub fn sensor_delete_at_ray(ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, tz: f32
         1
     })
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
+}

@@ -204,6 +204,8 @@ impl BodiesState {
 }
 
 mod controls;
+#[cfg(feature = "studio")]
+pub use controls::bodies_explode;
 mod precession;
 mod scenes;
 
@@ -780,4 +782,11 @@ fn cast_overlay(state: &BodiesState, ov: &mut Overlay) {
         );
         ov.point(c, 10.0, C_ORANGE);
     }
+}
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
 }

@@ -537,3 +537,10 @@ fn height_field_triangles(hf: &HeightFieldData) -> Vec<f32> {
     }
     out
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn read_world<R>(
+    visit: impl FnOnce(&box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> Option<R> {
+    with_player(|p| visit(p.world(), crate::shell::ZERO_POS))
+}

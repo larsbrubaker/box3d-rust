@@ -504,3 +504,104 @@ fn world_is_send() {
     fn assert_send<T: Send>() {}
     assert_send::<World>();
 }
+
+#[test]
+fn static_queries_only_visit_static_tree_during_step() {
+    let mut w = World::new(&default_world_def());
+    let mut ids = Vec::new();
+    for ty in [BodyType::Static, BodyType::Kinematic, BodyType::Dynamic] {
+        let mut def = default_body_def();
+        def.type_ = ty;
+        let b = create_body(&mut w, &def);
+        ids.push(create_sphere_shape(
+            &mut w,
+            b,
+            &default_shape_def(),
+            &Sphere {
+                center: VEC3_ZERO,
+                radius: 1.,
+            },
+        ));
+    }
+    let mut filter = default_query_filter();
+    let proxy = make_proxy(&[VEC3_ZERO], 0.25);
+    let bounds = Aabb {
+        lower_bound: Vec3 {
+            x: -1.,
+            y: -1.,
+            z: -1.,
+        },
+        upper_bound: Vec3 {
+            x: 1.,
+            y: 1.,
+            z: 1.,
+        },
+    };
+    let mut hits = Vec::new();
+    world_overlap_aabb(&w, bounds, &filter, |id| {
+        hits.push(id);
+        true
+    });
+    assert_eq!(hits.len(), 3);
+    hits.clear();
+    w.locked = true;
+    world_overlap_aabb_static(&w, bounds, &filter, |id| {
+        hits.push(id);
+        true
+    });
+    world_overlap_shape_static(&w, POS_ZERO, &proxy, &filter, |id| {
+        hits.push(id);
+        true
+    });
+    let start = Pos { x: -3., ..POS_ZERO };
+    let delta = Vec3 { x: 6., ..VEC3_ZERO };
+    world_cast_ray_static(&w, start, delta, &filter, |id, _, _, _, _, _, _| {
+        hits.push(id);
+        1.
+    });
+    world_cast_shape_static(&w, start, &proxy, delta, &filter, |id, _, _, _, _, _, _| {
+        hits.push(id);
+        1.
+    });
+    assert_eq!(hits, [ids[0]; 4]);
+    filter.mask_bits = 0;
+    world_overlap_aabb_static(&w, bounds, &filter, |_| panic!("filter ignored"));
+    w.locked = false;
+}
+
+#[test]
+fn lock_and_release_joint_frame() {
+    use crate::{body::body_get_position, joint::*, types::default_motion_lock_joint_def};
+    let mut w = World::new(&default_world_def());
+    let a = create_body(&mut w, &default_body_def());
+    let mut bd = default_body_def();
+    bd.type_ = BodyType::Dynamic;
+    bd.position.y = 2.;
+    let b = create_body(&mut w, &bd);
+    create_hull_shape(
+        &mut w,
+        b,
+        &default_shape_def(),
+        &make_box_hull(0.5, 0.5, 0.5).base,
+    );
+    let mut d = default_motion_lock_joint_def();
+    d.base.body_id_a = a;
+    d.base.body_id_b = b;
+    d.base.local_frame_a.p.y = 2.;
+    d.lock_linear_y = true;
+    d.lock_angular_xy = true;
+    let id = create_motion_lock_joint(&mut w, &d);
+    for _ in 0..30 {
+        w.step(1. / 60., 4);
+    }
+    assert!((body_get_position(&w, b).y - 2.).abs() < 0.005);
+    assert!(motion_lock_joint_is_linear_lock_enabled(&w, id, 1));
+    motion_lock_joint_enable_linear_lock(&mut w, id, 1, false);
+    motion_lock_joint_enable_angular_lock(&mut w, id, false);
+    joint_wake_bodies(&mut w, id);
+    assert!(!motion_lock_joint_is_angular_lock_enabled(&w, id));
+    for _ in 0..30 {
+        w.step(1. / 60., 4);
+    }
+    assert!(body_get_position(&w, b).y < 1.);
+}

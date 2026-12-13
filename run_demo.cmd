@@ -27,7 +27,7 @@ if not exist node_modules (
 REM Call wasm-pack directly rather than "bun run build:wasm", which shells out to
 REM PowerShell and trips over a restrictive script execution policy.
 echo [run_demo] Building WASM from the Rust port...
-pushd wasm
+pushd native
 call wasm-pack build --target web --out-dir ../public/pkg --no-typescript
 set "BUILD_ERR=%ERRORLEVEL%"
 popd

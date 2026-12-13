@@ -41,6 +41,8 @@ pub fn prepare_joint(world: &World, base: &mut JointSim, context: &StepContext) 
         JointType::Weld => prepare_weld_joint(world, base, context),
         JointType::Wheel => prepare_wheel_joint(world, base, context),
         JointType::Mover => prepare_mover_joint(world, base, context),
+        JointType::Tire => super::tire::prepare(world, base, context),
+        JointType::MotionLock => super::motion_lock::prepare(world, base, context),
         JointType::Pogo => prepare_pogo_joint(world, base, context),
     }
 }
@@ -58,6 +60,8 @@ pub fn warm_start_joint(base: &mut JointSim, states: &mut [BodyState]) {
         JointType::Weld => warm_start_weld_joint(base, states),
         JointType::Wheel => warm_start_wheel_joint(base, states),
         JointType::Mover => warm_start_mover_joint(base, states),
+        JointType::Tire => super::tire::solve(base, states, None),
+        JointType::MotionLock => super::motion_lock::solve(base, states, None),
         JointType::Pogo => warm_start_pogo_joint(base, states),
     }
 }
@@ -85,6 +89,8 @@ pub fn solve_joint(
         JointType::Weld => solve_weld_joint(base, context, states, use_bias),
         JointType::Wheel => solve_wheel_joint(base, context, states, use_bias),
         JointType::Mover => solve_mover_joint(base, context, states),
+        JointType::Tire => super::tire::solve(base, states, Some((context, use_bias))),
+        JointType::MotionLock => super::motion_lock::solve(base, states, Some(use_bias)),
         JointType::Pogo => solve_pogo_joint(base, context, states, use_bias),
     }
 }
@@ -185,6 +191,12 @@ pub fn get_joint_reaction(world: &World, sim: &JointSim, inv_time_step: f32) -> 
         JointType::Mover => {
             let joint = sim.mover();
             linear_impulse = length2(joint.impulse);
+        }
+        JointType::Tire => linear_impulse = length(sim.tire().impulse()),
+        JointType::MotionLock => {
+            let j = sim.motion_lock();
+            linear_impulse = length(j.linear_impulse);
+            angular_impulse = length2(j.angular_impulse);
         }
         JointType::Pogo => {
             let joint = sim.pogo();

@@ -1,45 +1,29 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Box3D for Rust — Interactive Physics Demos</title>
-  <link rel="stylesheet" href="./styles/main.css">
-  <link rel="stylesheet" href="./styles/shell.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Box3D Studio</title>
+  <style>
+    html,body,canvas { margin:0; width:100%; height:100%; display:block; overflow:hidden; }
+    body { color-scheme:light dark; background:Canvas; color:CanvasText; font:16px system-ui; }
+    canvas { touch-action:none; outline:none; }
+    #status { position:absolute; inset:45% 10% auto; text-align:center; }
+  </style>
 </head>
 <body>
-  <!-- Menu bar (Sim / View / Render / Samples / Help) — filled by main.ts,
-       mirrors the C samples app's DrawMenuBar. -->
-  <div id="menubar" class="menubar"></div>
-
-  <button id="menu-toggle" class="menu-toggle" aria-label="Toggle navigation">
-    <span></span><span></span><span></span>
-  </button>
-  <div id="sidebar-overlay" class="sidebar-overlay"></div>
-
-  <nav id="sidebar">
-    <div class="sidebar-header">
-      <a href="#/" class="logo-link">
-        <h1 class="logo">Box3D<span class="logo-accent">.rs</span></h1>
-      </a>
-      <p class="tagline">Erin Catto's Samples · Rust port</p>
-    </div>
-    <!-- Category→sample tree, filled by main.ts from the registry. -->
-    <div id="sample-tree" class="sample-tree"></div>
-    <div class="sidebar-footer">
-      <p><a href="https://github.com/larsbrubaker/box3d-rust" target="_blank">Source on GitHub</a></p>
-      <p>Rust port of <a href="https://github.com/erincatto/box3d" target="_blank">Box3D</a></p>
-      <p><a href="https://larsbrubaker.github.io/box2d-rust/" target="_blank">box2d-rust demos</a></p>
-      <p class="license">MIT License</p>
-      <!-- Build version + git hash, injected by main.ts from src/version.ts. -->
-      <p class="build-info" id="build-info"></p>
-    </div>
-  </nav>
-
-  <main id="main-content">
-    <!-- Content dynamically injected by router -->
-  </main>
-
-  <script type="module" src="./src/main.ts"></script>
+  <canvas id="studio" tabindex="0" aria-label="Box3D Studio physics viewer"></canvas>
+  <div id="status" role="status">Loading Box3D Studio…</div>
+  <script type="module">
+    const status = document.getElementById("status");
+    try {
+      const {default: init} = await import("./public/pkg/box3d_native.js");
+      await init();
+      status.remove();
+      document.getElementById("studio").focus();
+    } catch (error) {
+      status.textContent = "Box3D Studio could not start. " + error;
+    }
+  </script>
 </body>
 </html>

@@ -27,6 +27,8 @@ pub enum JointType {
     Wheel = 8,
     Mover = 9,
     Pogo = 10,
+    MotionLock = 11,
+    Tire = 12,
 }
 
 /// A joint edge connects bodies and joints in a joint graph. (b3JointEdge)
@@ -648,6 +650,8 @@ pub enum JointUnion {
     Mover(MoverJoint),
     Parallel(ParallelJoint),
     Pogo(PogoJoint),
+    MotionLock(super::MotionLockJoint),
+    Tire(super::TireJoint),
     Revolute(RevoluteJoint),
     Spherical(SphericalJoint),
     Prismatic(PrismaticJoint),
@@ -669,6 +673,8 @@ impl JointUnion {
             JointType::Weld => JointUnion::Weld(WeldJoint::default()),
             JointType::Wheel => JointUnion::Wheel(WheelJoint::default()),
             JointType::Mover => JointUnion::Mover(MoverJoint::default()),
+            JointType::Tire => JointUnion::Tire(Default::default()),
+            JointType::MotionLock => JointUnion::MotionLock(Default::default()),
             JointType::Pogo => JointUnion::Pogo(PogoJoint::default()),
         }
     }

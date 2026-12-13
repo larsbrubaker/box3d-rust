@@ -571,7 +571,7 @@ pub fn draw_joint(draw: &mut dyn DebugDraw, world: &mut World, joint: &Joint) {
         JointType::Filter => {
             draw.draw_segment(p_a, p_b, HexColor::GOLD);
         }
-        JointType::Motor => {
+        JointType::Tire | JointType::MotionLock | JointType::Motor => {
             draw.draw_segment(p_a, p_b, HexColor::PLUM);
             draw.draw_point(p_a, 8.0, HexColor::YELLOW_GREEN);
             draw.draw_point(p_b, 8.0, HexColor::PLUM);

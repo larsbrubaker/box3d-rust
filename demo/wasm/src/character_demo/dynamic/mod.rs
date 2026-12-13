@@ -21,7 +21,7 @@
 #![allow(clippy::unnecessary_cast)] // Pos is f64 under the double-precision feature
 
 pub(crate) mod camera;
-mod exports;
+pub(crate) mod exports;
 mod probes;
 mod scene;
 mod scene_parts;

@@ -35,6 +35,8 @@
 mod api;
 mod draw;
 mod query;
+mod static_query;
+pub use static_query::*;
 mod step;
 mod validate;
 

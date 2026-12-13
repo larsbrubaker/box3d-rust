@@ -11,6 +11,7 @@ const PROJECT_ROOT = resolve(ROOT, "..");
 const WATCH_DIRS = [
   join(PROJECT_ROOT, "src"),
   join(ROOT, "wasm", "src"),
+  join(ROOT, "native", "src"),
 ];
 
 let building = false;
@@ -26,7 +27,7 @@ async function buildWasm() {
 
   const start = performance.now();
   const proc = spawn({
-    cmd: ["wasm-pack", "build", join(ROOT, "wasm"), "--target", "web", "--out-dir", join(ROOT, "public", "pkg"), "--no-typescript"],
+    cmd: ["wasm-pack", "build", join(ROOT, "native"), "--target", "web", "--out-dir", join(ROOT, "public", "pkg"), "--no-typescript"],
     cwd: PROJECT_ROOT,
     stdout: "inherit",
     stderr: "inherit",
@@ -53,7 +54,7 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 const DEBOUNCE_MS = 300;
 
 function onRustChange(filename: string | null) {
-  if (filename && !filename.endsWith(".rs")) return;
+  if (filename && !filename.endsWith(".rs") && !filename.endsWith(".wgsl")) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => buildWasm(), DEBOUNCE_MS);
 }

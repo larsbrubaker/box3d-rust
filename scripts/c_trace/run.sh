@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the C reference (default: the pin, upstream 38f2ae1) on the scalar path with
+# Build the C reference (default: upstream mesh revision 8f3b2e1) on the scalar path with
 # -ffp-contract=off, in f32 and BOX3D_DOUBLE_PRECISION, generate the Character mover trace drivers from the pinned
 # samples/sample_character.cpp, run the scripted Dynamic Mover and Geometric Mover
 # sessions, and print the FNV-1a 64 of each trace. Those hashes are the golden values
@@ -12,7 +12,7 @@
 set -eu
 REF=$(cd "$1" && pwd)
 OUT=$(mkdir -p "$2" && cd "$2" && pwd)
-COMMIT=${3:-38f2ae1}
+COMMIT=${3:-8f3b2e1}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 mkdir -p "$OUT/c" "$OUT/drivers/gfx"

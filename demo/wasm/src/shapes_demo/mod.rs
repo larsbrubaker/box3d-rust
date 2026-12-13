@@ -468,3 +468,10 @@ crate::demo_shell! {
 pub fn shapes_body_count() -> u32 {
     with_state(|state| state.bodies.len() as u32)
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
+}

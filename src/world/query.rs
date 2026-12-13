@@ -37,18 +37,31 @@ pub fn world_overlap_aabb(
     world: &World,
     aabb: Aabb,
     filter: &QueryFilter,
+    fcn: impl FnMut(ShapeId) -> bool,
+) -> TreeStats {
+    overlap_aabb_impl::<false>(world, aabb, filter, fcn)
+}
+
+pub(super) fn overlap_aabb_impl<const STATIC: bool>(
+    world: &World,
+    aabb: Aabb,
+    filter: &QueryFilter,
     mut fcn: impl FnMut(ShapeId) -> bool,
 ) -> TreeStats {
     let mut tree_stats = TreeStats::default();
 
-    debug_assert!(!world.locked);
-    if world.locked {
+    debug_assert!(STATIC || !world.locked);
+    if (!STATIC && world.locked) || (!is_valid_aabb(aabb)) {
         return tree_stats;
     }
 
     debug_assert!(is_valid_aabb(aabb));
 
-    let mut rec = crate::recording::query_capture::maybe_begin(world, filter);
+    let mut rec = if STATIC {
+        None
+    } else {
+        crate::recording::query_capture::maybe_begin(world, filter)
+    };
     if let Some(w) = rec.as_mut() {
         w.write_overlap_aabb_header(
             crate::recording::query_capture::world_id(world),
@@ -57,7 +70,7 @@ pub fn world_overlap_aabb(
         );
     }
 
-    for i in 0..BODY_TYPE_COUNT {
+    for i in 0..if STATIC { 1 } else { BODY_TYPE_COUNT } {
         let tree_result =
             world.broad_phase.trees[i].query(aabb, filter.mask_bits, false, |_, user_data| {
                 let shape_id = user_data as i32;
@@ -103,18 +116,32 @@ pub fn world_overlap_shape(
     origin: Pos,
     proxy: &ShapeProxy,
     filter: &QueryFilter,
+    fcn: impl FnMut(ShapeId) -> bool,
+) -> TreeStats {
+    overlap_shape_impl::<false>(world, origin, proxy, filter, fcn)
+}
+
+pub(super) fn overlap_shape_impl<const STATIC: bool>(
+    world: &World,
+    origin: Pos,
+    proxy: &ShapeProxy,
+    filter: &QueryFilter,
     mut fcn: impl FnMut(ShapeId) -> bool,
 ) -> TreeStats {
     let mut tree_stats = TreeStats::default();
 
-    debug_assert!(!world.locked);
-    if world.locked {
+    debug_assert!(STATIC || !world.locked);
+    if (!STATIC && world.locked) || (!is_valid_position(origin)) {
         return tree_stats;
     }
 
     debug_assert!(is_valid_position(origin));
 
-    let mut rec = crate::recording::query_capture::maybe_begin(world, filter);
+    let mut rec = if STATIC {
+        None
+    } else {
+        crate::recording::query_capture::maybe_begin(world, filter)
+    };
     if let Some(w) = rec.as_mut() {
         w.write_overlap_shape_header(
             crate::recording::query_capture::world_id(world),
@@ -130,7 +157,7 @@ pub fn world_overlap_shape(
         origin,
     );
 
-    for i in 0..BODY_TYPE_COUNT {
+    for i in 0..if STATIC { 1 } else { BODY_TYPE_COUNT } {
         let tree_result =
             world.broad_phase.trees[i].query(aabb, filter.mask_bits, false, |_, user_data| {
                 let shape_id = user_data as i32;
@@ -197,7 +224,7 @@ pub fn world_cast_ray(
         );
     }
 
-    let tree_stats = cast_ray_impl(
+    let tree_stats = cast_ray_impl::<false>(
         world,
         origin,
         translation,
@@ -224,7 +251,7 @@ pub fn world_cast_ray(
     tree_stats
 }
 
-fn cast_ray_impl(
+pub(super) fn cast_ray_impl<const STATIC: bool>(
     world: &World,
     origin: Pos,
     translation: Vec3,
@@ -233,8 +260,8 @@ fn cast_ray_impl(
 ) -> TreeStats {
     let mut tree_stats = TreeStats::default();
 
-    debug_assert!(!world.locked);
-    if world.locked {
+    debug_assert!(STATIC || !world.locked);
+    if (!STATIC && world.locked) || (!is_valid_position(origin) || !is_valid_vec3(translation)) {
         return tree_stats;
     }
 
@@ -249,7 +276,7 @@ fn cast_ray_impl(
 
     let mut fraction = 1.0f32;
 
-    for i in 0..BODY_TYPE_COUNT {
+    for i in 0..if STATIC { 1 } else { BODY_TYPE_COUNT } {
         let tree_result = world.broad_phase.trees[i].ray_cast(
             &input,
             filter.mask_bits,
@@ -342,7 +369,7 @@ pub fn world_cast_ray_closest(
     debug_assert!(is_valid_vec3(translation));
 
     // Use the unrecorded path so CastRayClosest records a single RayResult, matching C.
-    let stats = cast_ray_impl(
+    let stats = cast_ray_impl::<false>(
         world,
         origin,
         translation,
@@ -395,19 +422,34 @@ pub fn world_cast_shape(
     proxy: &ShapeProxy,
     translation: Vec3,
     filter: &QueryFilter,
+    fcn: impl FnMut(ShapeId, Pos, Vec3, f32, u64, i32, i32) -> f32,
+) -> TreeStats {
+    cast_shape_impl::<false>(world, origin, proxy, translation, filter, fcn)
+}
+
+pub(super) fn cast_shape_impl<const STATIC: bool>(
+    world: &World,
+    origin: Pos,
+    proxy: &ShapeProxy,
+    translation: Vec3,
+    filter: &QueryFilter,
     mut fcn: impl FnMut(ShapeId, Pos, Vec3, f32, u64, i32, i32) -> f32,
 ) -> TreeStats {
     let mut tree_stats = TreeStats::default();
 
-    debug_assert!(!world.locked);
-    if world.locked {
+    debug_assert!(STATIC || !world.locked);
+    if (!STATIC && world.locked) || (!is_valid_position(origin) || !is_valid_vec3(translation)) {
         return tree_stats;
     }
 
     debug_assert!(is_valid_position(origin));
     debug_assert!(is_valid_vec3(translation));
 
-    let mut rec = crate::recording::query_capture::maybe_begin(world, filter);
+    let mut rec = if STATIC {
+        None
+    } else {
+        crate::recording::query_capture::maybe_begin(world, filter)
+    };
     if let Some(w) = rec.as_mut() {
         w.write_cast_shape_header(
             crate::recording::query_capture::world_id(world),
@@ -435,7 +477,7 @@ pub fn world_cast_shape(
         max_fraction: 1.0,
     };
 
-    for i in 0..BODY_TYPE_COUNT {
+    for i in 0..if STATIC { 1 } else { BODY_TYPE_COUNT } {
         let tree_result = world.broad_phase.trees[i].box_cast(
             &tree_input,
             filter.mask_bits,

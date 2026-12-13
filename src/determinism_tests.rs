@@ -39,10 +39,11 @@ use crate::world::World;
 const RAGDOLL_SLEEP_STEP: i32 = 282;
 #[cfg(feature = "double-precision")]
 const RAGDOLL_HASH: u32 = 0x6E4B_13AD;
+// Wave pile and mesh drop use upstream test/test_determinism.c at 8f3b2e1.
 #[cfg(feature = "double-precision")]
-const WAVE_PILE_SLEEP_STEP: i32 = 315;
+const WAVE_PILE_SLEEP_STEP: i32 = 316;
 #[cfg(feature = "double-precision")]
-const WAVE_PILE_HASH: u32 = 0x1500_7937;
+const WAVE_PILE_HASH: u32 = 0x7CB7_D931;
 #[cfg(feature = "double-precision")]
 const QUERY_SPAWN_SLEEP_STEP: i32 = 242;
 #[cfg(feature = "double-precision")]
@@ -54,16 +55,16 @@ const QUERY_SPAWN_QUERY_HASH: u32 = 0x5B44_29DC;
 #[cfg(feature = "double-precision")]
 const MESH_DROP_SLEEP_STEP: i32 = 197;
 #[cfg(feature = "double-precision")]
-const MESH_DROP_HASH: u32 = 0x5DA0_91C3;
+const MESH_DROP_HASH: u32 = 0xA2E8_BB21;
 
 #[cfg(not(feature = "double-precision"))]
 const RAGDOLL_SLEEP_STEP: i32 = 277;
 #[cfg(not(feature = "double-precision"))]
 const RAGDOLL_HASH: u32 = 0x5E04_2B6E;
 #[cfg(not(feature = "double-precision"))]
-const WAVE_PILE_SLEEP_STEP: i32 = 455;
+const WAVE_PILE_SLEEP_STEP: i32 = 300;
 #[cfg(not(feature = "double-precision"))]
-const WAVE_PILE_HASH: u32 = 0x854F_313D;
+const WAVE_PILE_HASH: u32 = 0x3155_DA54;
 #[cfg(not(feature = "double-precision"))]
 const QUERY_SPAWN_SLEEP_STEP: i32 = 242;
 #[cfg(not(feature = "double-precision"))]
@@ -75,7 +76,7 @@ const QUERY_SPAWN_QUERY_HASH: u32 = 0xE327_1F3D;
 #[cfg(not(feature = "double-precision"))]
 const MESH_DROP_SLEEP_STEP: i32 = 197;
 #[cfg(not(feature = "double-precision"))]
-const MESH_DROP_HASH: u32 = 0x96D4_7D4F;
+const MESH_DROP_HASH: u32 = 0x96B6_2947;
 
 // SingleRollingMixTest has no golden in test_determinism.c (it only compares widths). These
 // come from the scalar C build (BOX3D_DISABLE_SIMD) of efca0c1, run with one worker.
@@ -85,11 +86,11 @@ const ROLLING_MIX_HASH: u32 = 0xB7FB_CFC0;
 const ROLLING_MIX_HASH: u32 = 0x56B2_50F7;
 
 // SingleMeshMixTest has no golden in test_determinism.c either. These come from the scalar C
-// build (BOX3D_DISABLE_SIMD) of 38f2ae1, run with one worker.
+// build (BOX3D_DISABLE_SIMD) of 8f3b2e1, run with one worker.
 #[cfg(feature = "double-precision")]
-const MESH_MIX_HASH: u32 = 0x943E_3EFE;
+const MESH_MIX_HASH: u32 = 0xDFA2_28FF;
 #[cfg(not(feature = "double-precision"))]
-const MESH_MIX_HASH: u32 = 0xD57C_F6EA;
+const MESH_MIX_HASH: u32 = 0xA69A_877C;
 
 // C loops each scenario over several worker counts to prove every schedule reproduces the
 // first run (EnsureRepeatable). The serial port ignores the worker count, so extra runs would

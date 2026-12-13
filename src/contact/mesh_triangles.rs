@@ -107,6 +107,7 @@ pub(super) fn collide_mesh_triangles(
     enable_speculative: bool,
     handle_ghosts: bool,
     is_fast: bool,
+    capacity: usize,
     mut context: Option<&mut TaskContext>,
 ) -> MeshClusters {
     let empty = MeshClusters {
@@ -433,7 +434,10 @@ pub(super) fn collide_mesh_triangles(
             }
 
             // Padding
-            hull_bottom -= max_float(0.0, resting_separation) + linear_slop;
+            hull_bottom = min_float(
+                hull_bottom,
+                hull_bottom - resting_separation + 0.25 * linear_slop,
+            );
 
             for i in 0..survivor_count {
                 if survivor_manifolds[i] == NULL_INDEX {
@@ -525,6 +529,61 @@ pub(super) fn collide_mesh_triangles(
 
     if cluster_point_count == 0 {
         return empty;
+    }
+
+    if clusters.len() > capacity {
+        let mut separation = vec![f32::MAX; clusters.len()];
+        for (&idx, &member) in accepted_manifolds.iter().zip(&cluster_memberships) {
+            let m = &manifold_buffer[idx];
+            let depth = &mut separation[member as usize];
+            for p in &point_buffer[m.point_start..m.point_start + m.point_count as usize] {
+                *depth = min_float(*depth, p.separation);
+            }
+        }
+        let mut remap = vec![NULL_INDEX; clusters.len()];
+        let mut kept = 0;
+        // Preserve diverse supporting directions before filling by penetration depth.
+        if capacity >= 8 {
+            let mut winners = [None; 8];
+            for (i, c) in clusters.iter().enumerate() {
+                let n =
+                    crate::math_functions::inv_rotate_vector(transform_a_to_b.q, c.manifold_normal);
+                let oct = (n.x > 0.) as usize + 2 * (n.y > 0.) as usize + 4 * (n.z > 0.) as usize;
+                if winners[oct].map_or(true, |j| separation[i] < separation[j]) {
+                    winners[oct] = Some(i);
+                }
+            }
+            for i in winners.into_iter().flatten() {
+                remap[i] = 0;
+                kept += 1;
+            }
+        }
+        while kept < capacity {
+            let mut best = None;
+            for (i, &mapped) in remap.iter().enumerate() {
+                if mapped == NULL_INDEX && best.map_or(true, |j| separation[i] < separation[j]) {
+                    best = Some(i);
+                }
+            }
+            remap[best.unwrap()] = 0;
+            kept += 1;
+        }
+        // Stable order matters for warm starting and determinism.
+        let mut next = 0;
+        let mut entries = remap.iter_mut();
+        clusters.retain(|_| {
+            let idx = entries.next().unwrap();
+            if *idx == NULL_INDEX {
+                return false;
+            }
+            *idx = next;
+            next += 1;
+            true
+        });
+        for member in &mut cluster_memberships {
+            *member = remap[*member as usize];
+        }
+        cluster_point_count = clusters.iter().map(|c| c.point_capacity).sum();
     }
 
     // Setup clusters

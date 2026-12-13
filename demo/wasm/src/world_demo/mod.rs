@@ -10,5 +10,5 @@
 //! the debug overlay via the shared collection-time draw origin
 //! ([`crate::interact::with_draw_base`]).
 
-mod far;
-mod far_pyramid;
+pub(crate) mod far;
+pub(crate) mod far_pyramid;

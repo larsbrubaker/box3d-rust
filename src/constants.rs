@@ -174,3 +174,6 @@ pub const AABB_MARGIN_FRACTION: f32 = 0.125;
 /// clamping. The serial port still stores and clamps to this limit.
 /// (B3_MAX_WORKERS)
 pub const MAX_WORKERS: i32 = 32;
+
+/// Maximum number of manifolds per mesh contact (B3_MAX_MANIFOLDS).
+pub const MAX_MANIFOLDS: usize = 8;

@@ -135,14 +135,20 @@ fn build_mesh_drop_ground(sim: &mut crate::sim_demo::SimState, amplitude: f32) {
     let ground = create_body(&mut sim.world, &body_def);
     let ground_index = ground.index1 - 1;
 
-    let grid_count = 40;
-    let cell_width = 1.0f32;
-    let mesh = create_wave_mesh(grid_count, grid_count, cell_width, amplitude, 0.1, 0.2)
+    let rough = with_extra(|e| e.md_rough);
+    let (grid_count, cell_width, row, column) = if rough {
+        (640, 0.03125, 4.7, 5.9)
+    } else {
+        (40, 1., 0.1, 0.2)
+    };
+    let mesh = create_wave_mesh(grid_count, grid_count, cell_width, amplitude, row, column)
         .expect("wave mesh");
     let mut shape_def = default_shape_def();
     shape_def.filter.category_bits = 1;
     create_mesh_shape(&mut sim.world, ground, &shape_def, &mesh, VEC3_ONE);
-    bake_ground_mesh(&mesh, VEC3_ZERO);
+    if !rough {
+        bake_ground_mesh(&mesh, VEC3_ZERO);
+    }
 
     let extent = 0.5 * grid_count as f32 * cell_width;
     let half_height = 1.0f32;
@@ -267,6 +273,22 @@ fn build_mesh_drop_scene() -> u32 {
 /// Continuous / Mesh Drop — 1024 small shapes rain into a wave-mesh basin.
 #[wasm_bindgen]
 pub fn sim_reset_mesh_drop() -> u32 {
+    #[cfg(feature = "studio")]
+    with_extra(|e| {
+        e.md_rough = false;
+        e.md_amplitude = 0.5;
+        e.md_collide = false;
+    });
+    build_mesh_drop_scene()
+}
+
+#[cfg(feature = "studio")]
+pub fn sim_reset_rough_mesh_drop() -> u32 {
+    with_extra(|e| {
+        e.md_rough = true;
+        e.md_amplitude = 0.015;
+        e.md_collide = false;
+    });
     build_mesh_drop_scene()
 }
 

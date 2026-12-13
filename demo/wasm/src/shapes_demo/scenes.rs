@@ -196,7 +196,7 @@ pub(crate) fn build_restitution(box_shape: bool) -> ShapeState {
     body_def.type_ = BodyType::Dynamic;
 
     let dr = 1.0 / if count > 1 { (count - 1) as f32 } else { 1.0 };
-    let mut x = -1.0 * (count - 1) as f32;
+    let mut x = -((count - 1) as f32);
     let dx = 2.0;
 
     for _ in 0..count {

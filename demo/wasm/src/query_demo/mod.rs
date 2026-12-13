@@ -9,17 +9,17 @@
 //! - [`shared`] — the `CastContext` accumulator + `RayCastClosestCallback` logic
 //!   reused by the ray/shape-cast samples.
 
-mod cast_world;
+pub(crate) mod cast_world;
 pub mod shared;
 
-mod capsule_cast_ray;
-mod distance_debug;
-mod initial_overlap;
-mod long_ray_cast;
-mod mesh_scale;
-mod overlap_world;
-mod ray_curtain;
-mod shape_cast;
-mod shape_cast_debug;
-mod shape_distance;
-mod time_of_impact;
+pub(crate) mod capsule_cast_ray;
+pub(crate) mod distance_debug;
+pub(crate) mod initial_overlap;
+pub(crate) mod long_ray_cast;
+pub(crate) mod mesh_scale;
+pub(crate) mod overlap_world;
+pub(crate) mod ray_curtain;
+pub(crate) mod shape_cast;
+pub(crate) mod shape_cast_debug;
+pub(crate) mod shape_distance;
+pub(crate) mod time_of_impact;

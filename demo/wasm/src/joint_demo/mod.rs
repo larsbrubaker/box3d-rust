@@ -14,10 +14,10 @@
 //! Ball and Chain, Revolute, Gear Lift and Driving (the batch-1 scenes) keep their
 //! verified-exact builders here.
 
-mod basic;
-mod pendulum;
-mod structures;
-mod vehicle;
+pub(crate) mod basic;
+pub(crate) mod pendulum;
+pub(crate) mod structures;
+pub(crate) mod vehicle;
 
 use crate::interact::{self, MouseGrab};
 use crate::joint_drive;
@@ -631,4 +631,11 @@ pub(crate) fn apply_motion_locks(state: &mut JointState, locks: MotionLocks) {
         box3d_rust::body::body_set_motion_locks(&mut state.world, body, locks);
         box3d_rust::body::body_set_awake(&mut state.world, body, true);
     }
+}
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
 }

@@ -295,6 +295,7 @@ fn run_cast(state: &mut QueryState) {
     state.cast_context = ctx;
 }
 
+#[allow(clippy::manual_is_multiple_of)] // Maintain compatibility with Rust 1.77.
 fn create_shapes(state: &mut QueryState, shape_type: ShapeType, count: i32) {
     let mut shape_def = default_shape_def();
     let mut body_def = default_body_def();
@@ -426,3 +427,10 @@ pub use api::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
+}

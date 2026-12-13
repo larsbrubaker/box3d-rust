@@ -20,8 +20,8 @@
 
 #![allow(clippy::unnecessary_cast)] // Pos is f64 under the double-precision feature
 
-mod basic;
-mod mesh_drop;
+pub(crate) mod basic;
+pub(crate) mod mesh_drop;
 
 use crate::vis::mesh_triangle_edges_offset;
 use box3d_rust::math_functions::{Pos, Vec3, VEC3_ONE};
@@ -35,6 +35,7 @@ struct ContExtra {
     ground_edges: Vec<f32>,
     /// Mesh Drop / current wave amplitude (`m_groundAmplitude`, default 0.5).
     md_amplitude: f32,
+    md_rough: bool,
     /// Mesh Drop / shape type (0 box, 1 capsule, 2 cylinder, 3 sphere).
     md_shape: u32,
     /// Mesh Drop / RNG seed; advanced on each Generate press (C uses `b3GetTicks`).
@@ -50,6 +51,7 @@ impl Default for ContExtra {
         Self {
             ground_edges: Vec::new(),
             md_amplitude: 0.5,
+            md_rough: false,
             md_shape: 0,
             md_seed: 12345,
             md_collide: true,

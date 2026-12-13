@@ -24,7 +24,7 @@ use box3d_rust::world::{
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 
-pub(crate) fn capsule_local_from_centers(c1: Vec3, c2: Vec3, radius: f32) -> (Transform, [f32; 3]) {
+pub fn capsule_local_from_centers(c1: Vec3, c2: Vec3, radius: f32) -> (Transform, [f32; 3]) {
     let mut dir = Vec3 {
         x: c2.x - c1.x,
         y: c2.y - c1.y,
@@ -754,4 +754,11 @@ pub fn sim_record_start_step() -> i32 {
             0
         }
     })
+}
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_sim(|s| visit(&mut s.world, crate::shell::ZERO_POS))
 }

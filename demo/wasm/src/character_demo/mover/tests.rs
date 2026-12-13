@@ -21,9 +21,9 @@ const TEST_MAP_OBJ: &str =
 const STAIRS_OBJ: &str = include_str!("../../../../../box3d-cpp-reference/data/meshes/stairs.obj");
 
 /// FNV-1a 64 of the C driver's 900-step trace (`f32` / large world `f64`) at upstream
-/// 38f2ae1 (its mesh collision rewrite changed them from the 3362633 values).
-const C_TRACE_FNV1A_F32: u64 = 0xb54e_f025_121c_49ec;
-const C_TRACE_FNV1A_F64: u64 = 0x7662_cc06_dadf_a001;
+/// 8f3b2e1 (mesh contact reduction and hull padding).
+const C_TRACE_FNV1A_F32: u64 = 0x5a33_75a7_7183_e509;
+const C_TRACE_FNV1A_F64: u64 = 0x0b5a_eb21_701c_207a;
 
 const LARGE_WORLD: bool = std::mem::size_of::<Pos>() == 24;
 

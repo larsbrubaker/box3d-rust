@@ -1,12 +1,42 @@
 # box3d-rust
 
 A pure Rust port of [Box3D](https://github.com/erincatto/box3d), Erin Catto's 3D physics
-engine for games — exact behavioral match, including cross-platform deterministic math.
+engine for games, with cross-platform deterministic math and reference tests.
 
 [![crates.io](https://img.shields.io/crates/v/box3d-rust.svg)](https://crates.io/crates/box3d-rust)
 [![docs.rs](https://docs.rs/box3d-rust/badge.svg)](https://docs.rs/box3d-rust)
 [![License](https://img.shields.io/badge/License-MIT-lightblue.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Interactive-blue)](https://larsbrubaker.github.io/box3d-rust/)
+
+## Box3D Studio
+
+The native and WebGPU builds use the same [Rust app](demo/native), scene catalog,
+agg-gui controls and renderer. Clone `agg-gui`, `agg-rust` and `tess2-rust` beside
+`box3d-rust` or install Box3D Studio from the Rust Apps launcher. Run from the
+repository root with a recent stable Rust toolchain.
+
+```sh
+cargo run --release --manifest-path demo/native/Cargo.toml
+```
+
+Choose **All categories** in the left pane to browse 215 entries across 23
+categories. Scroll the list or use Previous and More. The catalog includes all
+211 registered upstream samples and four Studio extras. Some entries
+have fewer controls and diagnostics than the C++ samples.
+
+- Drag to orbit, right-drag to pan and scroll to zoom. Click an axis for an aligned view.
+- Ctrl-drag (or Command-drag) to grab a dynamic body. Shift-click to launch a sphere.
+- WASD drives the car or moves a character. Space jumps in character scenes.
+  Ctrl-drag moves shape B in manifold scenes and Shift-drag rotates it.
+- Use Pause or Play for playback. Space also toggles playback outside movement
+  scenes. Period advances one frame, R resets and F restores the camera.
+  Playback uses a fixed 60 Hz simulation with four substeps. Activity colors awake
+  bodies orange and sleeping bodies blue.
+- System follows the window appearance and falls back to light when unavailable.
+  Select Light or Dark in the bottom bar for a session override.
+
+For a specific startup view set `BOX3D_SCENE` to a scene name or `Category/Scene` and `BOX3D_THEME` to
+`system`, `light` or `dark`. Set `BOX3D_SCREENSHOT` to a PNG path to capture and exit.
 
 ## Demo Site
 
@@ -14,18 +44,45 @@ engine for games — exact behavioral match, including cross-platform determinis
 
 [![box3d-rust demo](readme_hero.jpg)](https://larsbrubaker.github.io/box3d-rust/)
 
-The demo site mirrors the upstream `samples` app via WebAssembly — same light SPA shell as
-our finished [box2d-rust](https://github.com/larsbrubaker/box2d-rust) demos. Collision-layer
-demos and rigid-body simulation samples (including the falling-ragdoll determinism scene) are
-live in the browser.
+The page loads the Studio WebAssembly build with wasm-bindgen. It needs WebGPU.
+Use `?scene=Benchmark/Spinner` to open a particular sample. The old TypeScript
+registry remains a coverage fixture. The Pages artifact contains only the
+bootstrap page, Studio module and its generated bindings.
+
+### Upstream coverage
+
+The reference checkout remains at `38f2ae1`. Studio was compared with
+[upstream c49bcc6](https://github.com/erincatto/box3d/tree/c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3).
+The port includes static-only ray, shape cast and overlap queries, and mesh
+contact reduction from `8f3b2e1`. The mesh determinism and character traces use
+that revision. Studio also uses the Rust motion-lock and tire joints, including
+suspension, friction and braking. The Ghost and Manifold views open on selected
+setups. Wagon has a simplified course and draft controls. Registration coverage
+does not imply full parity with the C++ controls, diagnostics or engine. The
+task scheduler, wide solver, recording commands and remaining engine changes
+still need comparison and porting.
+
+To list upstream changes and missing or renamed samples without moving the pin,
+run the following from a checkout with the reference submodule initialized.
+
+```sh
+git -C box3d-cpp-reference fetch --no-tags origin HEAD
+python3 scripts/check-upstream.py FETCH_HEAD
+cargo test --manifest-path demo/native/Cargo.toml
+```
+
+The audit exits with a nonzero status for unmatched registrations. The Studio
+tests load and step every scene, build render batches and validate the shader.
+Debug builds use the smaller upstream counts for Spinner, Sleep and the Mesh
+Drop benchmark.
 
 > Part of the [rust-apps](https://github.com/larsbrubaker/rust-apps) suite — a collection of
 > Rust graphics and geometry libraries by Lars Brubaker.
 
-## Status: Determinism gate passed — bit-exact with the C reference
+## Reference tests
 
 Box3D was released by Erin Catto in June 2026. The pinned reference source lives in the
-`box3d-cpp-reference/` submodule (v0.1.0+, `3fc20f5`), and this port follows the same
+`box3d-cpp-reference/` submodule (`38f2ae1`), and this port follows the same
 playbook that took [box2d-rust](https://github.com/larsbrubaker/box2d-rust) to completion:
 whole modules in dependency order, each landing with its portion of the upstream C test
 suite.

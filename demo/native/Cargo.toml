@@ -1,0 +1,40 @@
+[workspace]
+
+[package]
+name = "box3d-native"
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+agg-gui = { path = "../../../agg-gui/agg-gui" }
+web-time = "1"
+agg-gui-wgpu = { path = "../../../agg-gui/agg-gui-wgpu" }
+box3d-wasm = { path = "../wasm", features = ["studio"] }
+box3d-rust = { path = "../.." }
+bytemuck = { version = "1", features = ["derive"] }
+glam = "0.30"
+wgpu = "29"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(not(target_arch="wasm32"))'.dependencies]
+agg-gui-shell = { path = "../../../agg-gui/agg-gui-shell" }
+
+[target.'cfg(target_arch="wasm32")'.dependencies]
+agg-gui-web-shell = { path = "../../../agg-gui/agg-gui-web-shell" }
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "MediaQueryList", "Location", "UrlSearchParams"] }
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.box3d-rust]
+opt-level = 3
+
+[dev-dependencies]
+naga = { version = "29", features = ["wgsl-in"] }

@@ -515,3 +515,10 @@ pub(crate) fn add_ground_box(scene: &mut BenchScene, extent: f32) -> BodyId {
         .push(VisBody::box_body(ground.index1 - 1, extent, 1.0, extent));
     ground
 }
+
+#[cfg(feature = "studio")]
+pub(crate) fn studio_world<R>(
+    visit: impl FnOnce(&mut box3d_rust::world::World, box3d_rust::math_functions::Pos) -> R,
+) -> R {
+    with_state(|s| visit(&mut s.world, crate::shell::ZERO_POS))
+}
