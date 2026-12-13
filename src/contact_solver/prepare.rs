@@ -55,6 +55,12 @@ pub fn prepare_one_contact(
         (sim_b.inv_mass, sim_b.inv_inertia_world)
     };
 
+    // After CCD, shallow contacts enter the rigid speculative band for one step.
+    let toi = [index_a, index_b].into_iter().any(|i| {
+        i != NULL_INDEX && sims[i as usize].flags & crate::body::body_flags::HAD_TIME_OF_IMPACT != 0
+    });
+    let slop = crate::constants::linear_slop();
+    let limit = -crate::constants::mesh_rest_offset() - slop;
     // Used for friction center weighting.
     let inv_tau = 1.0 / speculative_distance();
 
@@ -130,7 +136,11 @@ pub fn prepare_one_contact(
         for point_index in 0..point_count as usize {
             // Copy data from manifold point
             let mp = &mut manifold.points[point_index];
-            let s = mp.separation;
+            let s = if toi && mp.separation > limit {
+                mp.separation.max(0.01 * slop)
+            } else {
+                mp.separation
+            };
             let mut cp = ManifoldConstraintPoint {
                 r_a: mp.anchor_a,
                 r_b: mp.anchor_b,

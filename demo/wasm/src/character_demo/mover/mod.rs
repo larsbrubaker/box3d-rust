@@ -154,7 +154,7 @@ impl GeometricMoverScene {
             tree_end,
         );
 
-        if toi.fraction > 0.0 {
+        if toi.fraction < 1.0 {
             self.tree_impact = self.make_impact(world, self.tree_id, &toi);
         }
 
@@ -188,9 +188,7 @@ impl GeometricMoverScene {
             box_end,
         );
 
-        // A zero fraction means the box was already resting against the mover, so keep the
-        // pose from the step that first reached it.
-        if toi.fraction > 0.0 {
+        if toi.fraction < 1.0 {
             self.impact_transform.p =
                 offset_pos(box_start.p, toi.fraction * sub_pos(box_end.p, box_start.p));
             self.impact_transform.q = nlerp(box_start.q, box_end.q, toi.fraction);

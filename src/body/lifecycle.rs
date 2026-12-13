@@ -48,11 +48,7 @@ pub fn body_is_valid(world: &World, id: BodyId) -> bool {
 
     debug_assert!(body.local_index != NULL_INDEX);
 
-    if body.generation != id.generation {
-        return false;
-    }
-
-    true
+    body.generation == id.generation
 }
 
 /// Quick transform lookup. (b3GetBodyTransformQuick)
@@ -231,17 +227,23 @@ pub fn wake_body_with_lock(world: &mut World, body_index: i32) -> bool {
 ///
 /// C resolves the world from a WorldId registry; Rust takes `&mut World`.
 pub fn create_body(world: &mut World, def: &crate::types::BodyDef) -> BodyId {
-    debug_assert!(def.internal_value == SECRET_COOKIE);
-    debug_assert!(is_valid_position(def.position));
-    debug_assert!(is_valid_quat(def.rotation));
-    debug_assert!(is_valid_vec3(def.linear_velocity));
-    debug_assert!(is_valid_vec3(def.angular_velocity));
-    debug_assert!(is_valid_float(def.linear_damping) && def.linear_damping >= 0.0);
-    debug_assert!(is_valid_float(def.angular_damping) && def.angular_damping >= 0.0);
-    debug_assert!(is_valid_float(def.sleep_threshold) && def.sleep_threshold >= 0.0);
-    debug_assert!(is_valid_float(def.safety_factor) && def.safety_factor >= 0.0);
-    debug_assert!(is_valid_float(def.gravity_scale));
-
+    if !(def.internal_value == SECRET_COOKIE
+        && is_valid_position(def.position)
+        && is_valid_quat(def.rotation)
+        && is_valid_vec3(def.linear_velocity)
+        && is_valid_vec3(def.angular_velocity)
+        && is_valid_float(def.linear_damping)
+        && def.linear_damping >= 0.0
+        && is_valid_float(def.angular_damping)
+        && def.angular_damping >= 0.0
+        && is_valid_float(def.sleep_threshold)
+        && def.sleep_threshold >= 0.0
+        && is_valid_float(def.safety_factor)
+        && def.safety_factor >= 0.0
+        && is_valid_float(def.gravity_scale))
+    {
+        return NULL_BODY_ID;
+    }
     debug_assert!(!world.locked);
     if world.locked {
         return NULL_BODY_ID;
@@ -290,17 +292,17 @@ pub fn create_body(world: &mut World, def: &crate::types::BodyDef) -> BodyId {
     } else {
         0
     };
-    lock_flags |= if def.motion_locks.angular_x {
+    lock_flags |= if def.fixed_rotation || def.motion_locks.angular_x {
         body_flags::LOCK_ANGULAR_X
     } else {
         0
     };
-    lock_flags |= if def.motion_locks.angular_y {
+    lock_flags |= if def.fixed_rotation || def.motion_locks.angular_y {
         body_flags::LOCK_ANGULAR_Y
     } else {
         0
     };
-    lock_flags |= if def.motion_locks.angular_z {
+    lock_flags |= if def.fixed_rotation || def.motion_locks.angular_z {
         body_flags::LOCK_ANGULAR_Z
     } else {
         0
@@ -358,7 +360,11 @@ pub fn create_body(world: &mut World, def: &crate::types::BodyDef) -> BodyId {
         if set_id == AWAKE_SET {
             let mut body_state = IDENTITY_BODY_STATE;
             body_state.linear_velocity = def.linear_velocity;
-            body_state.angular_velocity = def.angular_velocity;
+            body_state.angular_velocity = if def.fixed_rotation {
+                crate::math_functions::VEC3_ZERO
+            } else {
+                def.angular_velocity
+            };
             body_state.flags = sim_flags;
             set.body_states.push(body_state);
         }

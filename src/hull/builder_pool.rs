@@ -80,6 +80,7 @@ pub(super) struct HorizonFrame {
 }
 
 pub(super) struct HullBuilder {
+    pub failed: bool,
     pub tolerance: f32,
     pub min_radius: f32,
     pub min_outside: f32,
@@ -159,6 +160,7 @@ pub(super) fn compute_hull_work_sizes(point_count: i32, clamped_max_count: i32) 
 impl HullBuilder {
     pub fn new(s: &HullWorkSizes) -> Self {
         Self {
+            failed: false,
             tolerance: 0.0,
             min_radius: 0.0,
             min_outside: 0.0,

@@ -110,11 +110,7 @@ pub fn test_bounds_triangle_overlap(
         ),
         mul(two, modified_cross(abs(edge3), node_extent)),
     );
-    if any_greater3(edge_separation3, VEC3_ZERO) {
-        return false;
-    }
-
-    true
+    !any_greater3(edge_separation3, VEC3_ZERO)
 }
 
 /// True if all components of `a` are ≤ the corresponding components of `b`.

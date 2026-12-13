@@ -4,7 +4,78 @@
 // SPDX-FileCopyrightText: 2025 Erin Catto
 // SPDX-License-Identifier: MIT
 
-use crate::world::{Profile, World};
+use crate::{
+    solver::StepContext,
+    world::{Profile, World},
+};
+
+/// Stages exposed by the serial pull scheduler. Each batch contains one task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepTask {
+    Pairs,
+    Collide,
+    Solve,
+    Sensors,
+}
+
+/// Exclusive access prevents callers from editing a partially stepped world.
+/// Dropping the handle finishes outstanding tasks.
+#[must_use]
+pub struct TaskBatch<'a> {
+    world: &'a mut World,
+    context: StepContext,
+    task: Option<StepTask>,
+}
+impl TaskBatch<'_> {
+    pub fn pending(&self) -> Option<StepTask> {
+        self.task
+    }
+    /// Run the pending task and return the next one. None means the frame is complete.
+    pub fn continue_step(&mut self) -> Option<StepTask> {
+        use StepTask::*;
+        let task = self.task.take()?;
+        let w = &mut *self.world;
+        self.task = match task {
+            Pairs => {
+                crate::broad_phase::update_broad_phase_pairs(w);
+                Some(Collide)
+            }
+            Collide => {
+                crate::contact::collide(w, self.context.dt);
+                if self.context.dt > 0. {
+                    Some(Solve)
+                } else {
+                    w.broad_phase.validate_no_moved();
+                    Some(Sensors)
+                }
+            }
+            Solve => {
+                let empty = w.solver_sets[crate::solver_set::AWAKE_SET as usize]
+                    .body_sims
+                    .is_empty();
+                crate::solver::solve(w, &self.context);
+                if empty {
+                    w.broad_phase.validate_no_moved();
+                }
+                Some(Sensors)
+            }
+            Sensors => {
+                crate::sensor::overlap_sensors(w);
+                w.finish_step();
+                None
+            }
+        };
+        self.task
+    }
+    pub fn finish(&mut self) {
+        while self.continue_step().is_some() {}
+    }
+}
+impl Drop for TaskBatch<'_> {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
 
 impl World {
     /// Advance the world simulation by one time step. (b3World_Step)
@@ -17,16 +88,21 @@ impl World {
     /// - `sub_step_count`: the number of sub-steps, increasing the sub-step count can increase
     ///   accuracy. Usually 4.
     pub fn step(&mut self, time_step: f32, sub_step_count: i32) {
-        use crate::broad_phase::update_broad_phase_pairs;
+        self.begin_step(time_step, sub_step_count).finish();
+    }
+
+    /// Start a step and pull one task at a time with [TaskBatch::continue_step].
+    pub fn begin_step(&mut self, time_step: f32, sub_step_count: i32) -> TaskBatch<'_> {
         use crate::math_functions::{is_valid_float, max_int, min_float};
-        use crate::solver::{make_soft, solve, StepContext};
+        use crate::solver::make_soft;
 
-        debug_assert!(is_valid_float(time_step) && time_step >= 0.0);
-        debug_assert!(!self.locked);
-        if self.locked {
-            return;
+        if self.locked || !is_valid_float(time_step) || time_step < 0. {
+            return TaskBatch {
+                world: self,
+                context: StepContext::default(),
+                task: None,
+            };
         }
-
         crate::recording::capture::rec(self, |rec, wid| {
             rec.write_step(wid, time_step, sub_step_count);
         });
@@ -60,8 +136,6 @@ impl World {
             c.contact_count = max_int(c.contact_count, self.contact_id_pool.id_count());
         }
 
-        update_broad_phase_pairs(self);
-
         let sub_steps = max_int(1, sub_step_count);
         let mut context = StepContext {
             dt: time_step,
@@ -94,34 +168,13 @@ impl World {
         context.contact_speed = self.contact_speed;
         context.enable_warm_starting = self.enable_warm_starting;
 
-        crate::contact::collide(self, time_step);
-
-        // C finishes the user tree task (and validates the trees) inside b3Solve, right
-        // before body finalization, which is skipped when the step is zero or nothing is
-        // awake. The serial
-        // port rebuilds the trees inline in update_broad_phase_pairs, so this flag stands
-        // in for `world->userTreeTask` still being outstanding after b3Solve.
-        // With C's default serial scheduler (b3DefaultAddTaskFcn runs the task inline and
-        // returns NULL) `userTreeTask` is NULL, so C never reaches this validation; the Rust
-        // check mirrors C running with a scheduler that actually enqueues the tree task.
-        let awake_set_empty = self.solver_sets[crate::solver_set::AWAKE_SET as usize]
-            .body_sims
-            .is_empty();
-        let solve_finishes_tree_task = time_step > 0.0 && !awake_set_empty;
-        let tree_task_pending = !solve_finishes_tree_task;
-
-        if time_step > 0.0 {
-            solve(self, &context);
+        TaskBatch {
+            world: self,
+            context,
+            task: Some(StepTask::Pairs),
         }
-
-        // Finish the tree task in case b3Solve didn't finish it
-        if tree_task_pending {
-            self.broad_phase.validate_no_moved();
-        }
-
-        // Update sensors (after solve; C physics_world.c runs b3OverlapSensors here)
-        crate::sensor::overlap_sensors(self);
-
+    }
+    fn finish_step(&mut self) {
         self.step_index = self.step_index.wrapping_add(1);
         self.validate_solver_sets();
 

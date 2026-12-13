@@ -254,12 +254,7 @@ pub fn drive_vehicle(w: &mut World, steer: f32, throttle: f32, brake: bool) {
                         wheel.joint = create_tire_joint(w, &d);
                         wheel.support = support;
                     } else {
-                        tire_joint_set_contact(
-                            w,
-                            wheel.joint,
-                            point,
-                            body_get_local_vector(w, support, n),
-                        );
+                        tire_joint_set_contact(w, wheel.joint, point, n);
                         joint_set_local_frame_b(w, wheel.joint, frame);
                     }
                     tire_joint_set_brake_force(

@@ -24,6 +24,10 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Check Studio catalog against the pinned Box3D reference
+        if: runner.os == 'Linux'
+        run: python3 scripts/check-upstream.py HEAD
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 

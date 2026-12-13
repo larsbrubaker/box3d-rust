@@ -522,7 +522,8 @@ pub fn time_of_impact(input: &ToiInput) -> ToiOutput {
     // Setup target distance and tolerance
     let linear_slop = linear_slop();
     let total_radius = proxy_a.radius + proxy_b.radius;
-    let target = max_float(linear_slop, total_radius - linear_slop);
+    // Advance to touching. The contact solver handles the remaining separation.
+    let target = max_float(linear_slop, total_radius);
     let tolerance = 0.25 * linear_slop;
     debug_assert!(target > tolerance);
 

@@ -605,3 +605,47 @@ fn lock_and_release_joint_frame() {
     }
     assert!(body_get_position(&w, b).y < 1.);
 }
+
+#[test]
+fn pulled_step_matches_blocking_step_and_finishes_on_drop() {
+    let mut a = World::new(&default_world_def());
+    let mut b = World::new(&default_world_def());
+    for world in [&mut a, &mut b] {
+        let mut def = default_body_def();
+        def.type_ = BodyType::Dynamic;
+        def.fixed_rotation = true;
+        def.angular_velocity.x = 1.;
+        let id = create_body(world, &def);
+        assert_eq!(body_get_angular_velocity(world, id), VEC3_ZERO);
+        create_sphere_shape(
+            world,
+            id,
+            &default_shape_def(),
+            &Sphere {
+                center: VEC3_ZERO,
+                radius: 0.5,
+            },
+        );
+    }
+    for dt in [0., 1. / 60., 1. / 60.] {
+        a.step(dt, 4);
+        {
+            let mut batch = b.begin_step(dt, 4);
+            assert_eq!(batch.pending(), Some(StepTask::Pairs));
+            assert_eq!(batch.continue_step(), Some(StepTask::Collide));
+            assert_eq!(
+                batch.continue_step(),
+                Some(if dt == 0. {
+                    StepTask::Sensors
+                } else {
+                    StepTask::Solve
+                })
+            );
+        }
+        assert!(!b.locked);
+        assert_eq!(
+            crate::recording::hash::hash_world_state(&a),
+            crate::recording::hash::hash_world_state(&b)
+        );
+    }
+}

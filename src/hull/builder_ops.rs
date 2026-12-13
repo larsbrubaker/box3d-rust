@@ -79,12 +79,14 @@ fn newell_plane(b: &mut HullBuilder, face: i32) {
         }
     }
 
-    debug_assert!(count > 0);
+    let len = length(normal);
+    if count < 3 || len <= 0. || !len.is_finite() {
+        b.failed = true;
+        return;
+    }
     centroid = mul_sv(1.0 / count as f32, centroid);
     centroid = add(centroid, origin);
 
-    let len = length(normal);
-    debug_assert!(len > 0.0);
     normal = mul_sv(1.0 / len, normal);
 
     b.faces[face as usize].centroid = centroid;
@@ -266,6 +268,10 @@ impl HullBuilder {
                 let dead_edge2 = self.edges[dead_edge1 as usize].prev;
 
                 twin = self.edges[dead_edge2 as usize].twin;
+                if self.edges[twin as usize].face == self.edges[prev as usize].face {
+                    self.failed = true;
+                    return;
+                }
                 debug_assert!(
                     self.faces[self.edges[twin as usize].face as usize].mark != MARK_DELETE
                 );
@@ -317,6 +323,9 @@ impl HullBuilder {
 
             let twin_face = self.edges[twin as usize].face;
             newell_plane(self, twin_face);
+            if self.failed {
+                return;
+            }
             let min_outside = self.min_outside;
             recache_conflicts(self, twin_face, min_outside);
         } else {
@@ -375,6 +384,10 @@ impl HullBuilder {
             debug_assert!(self.edges[twin_next as usize].twin == edge_prev);
             edge_prev = self.edges[edge_prev as usize].prev;
             twin_next = self.edges[twin_next as usize].next;
+            if edge_prev == edge {
+                self.failed = true;
+                return;
+            }
         }
         debug_assert!(self.edges[edge_prev as usize].face != self.edges[twin_next as usize].face);
 
@@ -384,6 +397,10 @@ impl HullBuilder {
             debug_assert!(self.edges[edge_next as usize].twin == twin_prev);
             debug_assert!(self.edges[twin_prev as usize].twin == edge_next);
             edge_next = self.edges[edge_next as usize].next;
+            if edge_next == edge {
+                self.failed = true;
+                return;
+            }
             twin_prev = self.edges[twin_prev as usize].prev;
         }
         debug_assert!(self.edges[edge_next as usize].face != self.edges[twin_prev as usize].face);
@@ -410,10 +427,26 @@ impl HullBuilder {
         let tp_next = self.edges[twin_prev as usize].next;
         self.destroy_edges(tp_next, twin_next);
 
+        if twin_next == twin_prev
+            && self.edges[self.edges[edge_prev as usize].twin as usize].face
+                == self.edges[self.edges[twin_next as usize].twin as usize].face
+        {
+            self.failed = true;
+            return;
+        }
         self.connect_edges(edge_prev, twin_next);
+        if self.failed {
+            return;
+        }
         self.connect_edges(twin_prev, edge_next);
+        if self.failed {
+            return;
+        }
 
         newell_plane(self, face);
+        if self.failed {
+            return;
+        }
         let min_outside = self.min_outside;
         recache_conflicts(self, face, min_outside);
         self.absorb_faces(face);
@@ -428,7 +461,7 @@ impl HullBuilder {
                 || is_edge_concave(self, twin, self.min_radius)
             {
                 self.connect_faces(edge);
-                return true;
+                return !self.failed;
             }
             edge = self.edges[edge as usize].next;
             if edge == start {
@@ -447,7 +480,7 @@ impl HullBuilder {
                 || !is_edge_convex(self, twin, self.min_radius)
             {
                 self.connect_faces(edge);
-                return true;
+                return !self.failed;
             }
             edge = self.edges[edge as usize].next;
             if edge == start {
@@ -483,6 +516,9 @@ impl HullBuilder {
 
                 debug_assert!(best_edge != NULL_INDEX);
                 self.connect_faces(best_edge);
+                if self.failed {
+                    return;
+                }
             }
         }
 
@@ -490,6 +526,9 @@ impl HullBuilder {
             let face = self.cone[i as usize];
             if self.faces[face as usize].mark == MARK_VISIBLE {
                 while self.merge_concave(face) {}
+                if self.failed {
+                    return;
+                }
             }
         }
 
@@ -497,6 +536,9 @@ impl HullBuilder {
             let face = self.cone[i as usize];
             if self.faces[face as usize].mark == MARK_VISIBLE {
                 while self.merge_coplanar(face) {}
+                if self.failed {
+                    return;
+                }
             }
         }
     }
@@ -591,6 +633,9 @@ impl HullBuilder {
         debug_assert!(self.cone_count >= 3);
 
         self.merge_faces();
+        if self.failed {
+            return;
+        }
         self.resolve_vertices();
         self.resolve_faces();
     }
@@ -642,6 +687,41 @@ impl HullBuilder {
         self.final_face_count = face_count;
     }
 
+    // Test widths along face normals before adding the world-space origin back.
+    fn is_thin(&self) -> bool {
+        use crate::math_functions::{max, min};
+        let mut i = self.vertex_list.next;
+        if i == SENTINEL {
+            return true;
+        }
+        let mut lo = self.vertices[i as usize].position;
+        let mut hi = lo;
+        while i != SENTINEL {
+            let v = &self.vertices[i as usize];
+            lo = min(lo, v.position);
+            hi = max(hi, v.position);
+            i = v.link.next;
+        }
+        let d = hi - lo;
+        let threshold = (0.001 * d.x.max(d.y).max(d.z)).max(crate::constants::linear_slop());
+        let mut f = self.face_list.next;
+        while f != SENTINEL {
+            let face = &self.faces[f as usize];
+            i = self.vertex_list.next;
+            while i != SENTINEL {
+                let v = &self.vertices[i as usize];
+                if -plane_separation(face.plane, v.position) >= threshold {
+                    break;
+                }
+                i = v.link.next;
+            }
+            if i == SENTINEL {
+                return true;
+            }
+            f = face.link.next;
+        }
+        false
+    }
     pub fn has_hull(&self) -> bool {
         let v = self.final_vertex_count;
         let e = self.final_half_edge_count / 2;
@@ -673,10 +753,16 @@ impl HullBuilder {
         let mut vertex = self.next_conflict_vertex();
         while vertex != NULL_INDEX && budget > 0 {
             self.add_vertex_to_hull(vertex);
+            if self.failed {
+                return false;
+            }
             vertex = self.next_conflict_vertex();
             budget -= 1;
         }
 
+        if self.is_thin() {
+            return false;
+        }
         self.clean_hull(origin);
         self.has_hull()
     }

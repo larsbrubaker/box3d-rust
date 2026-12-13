@@ -54,19 +54,24 @@ impl JointSim {
     }
 }
 pub fn create_motion_lock_joint(w: &mut World, d: &MotionLockJointDef) -> JointId {
-    if w.locked {
+    if w.locked || !super::lifecycle::valid_base(w, &d.base) {
         return NULL_JOINT_ID;
     }
     let idx = super::lifecycle::create_joint(w, &d.base, JointType::MotionLock);
     let j = get_joint_sim(w, idx).lock_mut();
     j.locked = [d.lock_linear_x, d.lock_linear_y, d.lock_linear_z];
     j.angular = d.lock_angular_xy;
-    make_joint_id(w, idx)
+    let id = make_joint_id(w, idx);
+    crate::recording::capture::rec(w, |rec, wid| rec.write_create_motion_lock_joint(wid, d, id));
+    id
 }
 pub fn motion_lock_joint_enable_linear_lock(w: &mut World, id: JointId, axis: usize, flag: bool) {
     if axis >= 3 {
         return;
     }
+    crate::recording::with_recording(w, |rec| {
+        rec.write_motion_lock_joint_enable_linear_lock(id, axis as i32, flag)
+    });
     let j = get_joint_sim_check_type(w, id, JointType::MotionLock).lock_mut();
     if j.locked[axis] != flag {
         j.locked[axis] = flag;
@@ -85,6 +90,9 @@ pub fn motion_lock_joint_is_linear_lock_enabled(w: &World, id: JointId, axis: us
             .locked[axis]
 }
 pub fn motion_lock_joint_enable_angular_lock(w: &mut World, id: JointId, flag: bool) {
+    crate::recording::with_recording(w, |rec| {
+        rec.write_motion_lock_joint_enable_angular_lock(id, flag)
+    });
     let j = get_joint_sim_check_type(w, id, JointType::MotionLock).lock_mut();
     if j.angular != flag {
         j.angular = flag;

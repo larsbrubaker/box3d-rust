@@ -14,10 +14,10 @@ use crate::height_field::HeightFieldData;
 use crate::hull::{get_hull_points, HullData};
 use crate::id::{ShapeId, NULL_SHAPE_ID};
 use crate::math_functions::{
-    distance, distance_squared, is_valid_float, lerp, min_float, safe_scale, Aabb, Vec3,
-    WorldTransform, VEC3_ZERO,
+    distance, distance_squared, is_valid_float, is_valid_vec3, lerp, min_float, safe_scale, Aabb,
+    Vec3, WorldTransform, VEC3_ZERO,
 };
-use crate::mesh::{is_valid_mesh, MeshData};
+use crate::mesh::MeshData;
 use crate::solver_set::DISABLED_SET;
 use crate::types::{BodyType, ShapeDef};
 use crate::world::World;
@@ -203,13 +203,15 @@ fn create_shape(
         update_body_mass_data,
     };
 
-    debug_assert!(def.internal_value == SECRET_COOKIE);
-    debug_assert!(is_valid_float(def.density) && def.density >= 0.0);
-    debug_assert!(is_valid_float(def.base_material.friction) && def.base_material.friction >= 0.0);
-    debug_assert!(
-        is_valid_float(def.base_material.restitution) && def.base_material.restitution >= 0.0
-    );
-
+    let m = &def.base_material;
+    if def.internal_value != SECRET_COOKIE
+        || ![def.density, m.friction, m.restitution, m.rolling_resistance]
+            .into_iter()
+            .all(|v| is_valid_float(v) && v >= 0.)
+        || !is_valid_vec3(m.tangent_velocity)
+    {
+        return NULL_SHAPE_ID;
+    }
     debug_assert!(!world.locked);
     if world.locked {
         return NULL_SHAPE_ID;
@@ -268,6 +270,9 @@ pub fn create_sphere_shape(
     def: &ShapeDef,
     sphere: &Sphere,
 ) -> ShapeId {
+    if !is_valid_vec3(sphere.center) || !is_valid_float(sphere.radius) || sphere.radius < 0. {
+        return NULL_SHAPE_ID;
+    }
     let shape_id = create_shape(world, body_id, def, ShapeGeometry::Sphere(*sphere));
     if shape_id.index1 != 0 {
         crate::recording::with_recording(world, |rec| {
@@ -284,6 +289,13 @@ pub fn create_capsule_shape(
     def: &ShapeDef,
     capsule: &Capsule,
 ) -> ShapeId {
+    if !is_valid_vec3(capsule.center1)
+        || !is_valid_vec3(capsule.center2)
+        || !is_valid_float(capsule.radius)
+        || capsule.radius < 0.
+    {
+        return NULL_SHAPE_ID;
+    }
     let length_sqr = distance_squared(capsule.center1, capsule.center2);
     let shape_id = if length_sqr <= linear_slop() * linear_slop() {
         let sphere = Sphere {
@@ -309,11 +321,7 @@ pub fn create_hull_shape(
     def: &ShapeDef,
     hull: &HullData,
 ) -> ShapeId {
-    debug_assert!(crate::hull::is_valid_hull(hull));
-    debug_assert!(hull.version == crate::hull::HULL_VERSION);
-    debug_assert!(hull.hash != 0);
-
-    if hull.version != crate::hull::HULL_VERSION {
+    if hull.hash == 0 || hull.version != crate::hull::HULL_VERSION {
         return NULL_SHAPE_ID;
     }
 
@@ -339,11 +347,7 @@ pub fn create_mesh_shape(
     mesh: &MeshData,
     scale: Vec3,
 ) -> ShapeId {
-    debug_assert!(is_valid_mesh(Some(mesh)));
-    debug_assert!(mesh.version == crate::mesh::MESH_VERSION);
-    debug_assert!(mesh.hash != 0);
-
-    if mesh.version != crate::mesh::MESH_VERSION {
+    if mesh.hash == 0 || !is_valid_vec3(scale) || mesh.version != crate::mesh::MESH_VERSION {
         return NULL_SHAPE_ID;
     }
 
@@ -374,10 +378,7 @@ pub fn create_height_field_shape(
     def: &ShapeDef,
     height_field: &HeightFieldData,
 ) -> ShapeId {
-    debug_assert!(height_field.version == crate::height_field::HEIGHT_FIELD_VERSION);
-    debug_assert!(height_field.hash != 0);
-
-    if height_field.version != crate::height_field::HEIGHT_FIELD_VERSION {
+    if height_field.hash == 0 || height_field.version != crate::height_field::HEIGHT_FIELD_VERSION {
         return NULL_SHAPE_ID;
     }
 
@@ -409,10 +410,7 @@ pub fn create_baked_compound_shape(
     def: &ShapeDef,
     compound: &CompoundData,
 ) -> ShapeId {
-    debug_assert!(!def.is_sensor);
-    debug_assert!(compound.version == crate::compound::COMPOUND_VERSION);
-
-    if compound.version != crate::compound::COMPOUND_VERSION {
+    if def.is_sensor || compound.version != crate::compound::COMPOUND_VERSION {
         return NULL_SHAPE_ID;
     }
 

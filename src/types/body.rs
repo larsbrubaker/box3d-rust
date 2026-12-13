@@ -71,6 +71,8 @@ pub struct BodyDef {
     pub name: String,
     /// Application specific body data.
     pub user_data: u64,
+    /// Disable rotation about all axes.
+    pub fixed_rotation: bool,
     /// Motion locks to restrict linear and angular movement.
     pub motion_locks: MotionLocks,
     /// Set to false if this body should never fall asleep.
@@ -104,6 +106,7 @@ pub fn default_body_def() -> BodyDef {
         safety_factor: 0.5,
         name: String::new(),
         user_data: 0,
+        fixed_rotation: false,
         motion_locks: MotionLocks::default(),
         enable_sleep: true,
         is_awake: true,

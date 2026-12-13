@@ -9,9 +9,8 @@ use crate::joint::{
     create_mover_joint, create_pogo_joint, destroy_joint, mover_joint_get_linear_velocity,
     mover_joint_get_max_velocity_force, mover_joint_set_linear_velocity,
     mover_joint_set_max_velocity_force, pogo_joint_get_current_speed, pogo_joint_get_impulse,
-    pogo_joint_set_max_compression_force, pogo_joint_set_max_tension_force,
-    pogo_joint_set_normal, pogo_joint_set_rest_length, pogo_joint_set_spring_damping_ratio,
-    pogo_joint_set_spring_hertz,
+    pogo_joint_set_max_compression_force, pogo_joint_set_max_tension_force, pogo_joint_set_normal,
+    pogo_joint_set_rest_length, pogo_joint_set_spring_damping_ratio, pogo_joint_set_spring_hertz,
 };
 use crate::types::{default_mover_joint_def, default_pogo_joint_def, MotionLocks, PogoJointDef};
 
@@ -150,11 +149,8 @@ fn dynamic_mover_round_trip() {
         if i >= 6 {
             pogo_def.impulse = pogo_joint_get_impulse(&world, pogo_joint_id);
             pogo_def.velocity = pogo_joint_get_current_speed(&world, pogo_joint_id);
-            pogo_def.base.local_frame_a.p = body_get_local_point(
-                &world,
-                ground_id,
-                body_get_position(&world, mover_body_id),
-            );
+            pogo_def.base.local_frame_a.p =
+                body_get_local_point(&world, ground_id, body_get_position(&world, mover_body_id));
             pogo_def.base.local_frame_a.p.y = 1.0;
             destroy_joint(&mut world, pogo_joint_id, false);
             pogo_joint_id = create_pogo_joint(&mut world, &pogo_def);
@@ -215,7 +211,10 @@ fn dynamic_mover_round_trip() {
     let replay = player.world();
     let velocity = mover_joint_get_linear_velocity(replay, mover_joint_id);
     assert!(velocity.x == -0.5 && velocity.y == 0.0 && velocity.z == 1.0);
-    assert_eq!(mover_joint_get_max_velocity_force(replay, mover_joint_id), 60.0);
+    assert_eq!(
+        mover_joint_get_max_velocity_force(replay, mover_joint_id),
+        60.0
+    );
 }
 
 /// Joint debug draw for the mover and pogo joints (b3DrawMoverJoint, b3DrawPogoJoint). The
@@ -293,4 +292,69 @@ fn dynamic_mover_joint_draw() {
     assert_eq!(draw.points, 1);
     assert_eq!(draw.strings.len(), 1);
     assert!(draw.strings[0].starts_with("length = "));
+}
+
+#[test]
+fn tire_motion_lock_and_limited_spring_round_trip() {
+    use crate::joint::*;
+    use crate::math_functions::{VEC3_AXIS_Y, VEC3_ZERO};
+    use crate::types::{
+        default_motion_lock_joint_def, default_revolute_joint_def, default_tire_joint_def,
+    };
+    let mut w = World::new(&default_world_def());
+    let ground = create_body(&mut w, &default_body_def());
+    let mut bd = default_body_def();
+    bd.type_ = BodyType::Dynamic;
+    bd.position.y = 0.56;
+    let body = create_body(&mut w, &bd);
+    create_hull_shape(
+        &mut w,
+        body,
+        &default_shape_def(),
+        &make_box_hull(0.3, 0.3, 0.3).base,
+    );
+    world_start_recording(&mut w, Recording::new(0));
+    let mut lock = default_motion_lock_joint_def();
+    lock.base.body_id_a = ground;
+    lock.base.body_id_b = body;
+    let l = create_motion_lock_joint(&mut w, &lock);
+    motion_lock_joint_enable_linear_lock(&mut w, l, 0, true);
+    motion_lock_joint_enable_angular_lock(&mut w, l, true);
+    let mut tire = default_tire_joint_def();
+    tire.base = lock.base;
+    tire.base.local_frame_b.q = crate::math_functions::make_quat_from_axis_angle(
+        crate::math_functions::VEC3_AXIS_Z,
+        std::f32::consts::FRAC_PI_2,
+    );
+    let t = create_tire_joint(&mut w, &tire);
+    tire_joint_set_contact(&mut w, t, VEC3_ZERO, VEC3_AXIS_Y);
+    tire_joint_set_brake_force(&mut w, t, 10.);
+    for _ in 0..12 {
+        w.step(1. / 60., 4);
+    }
+    assert!(tire_joint_get_normal_force(&w, t) > 0.);
+    let copy = crate::recording::clone_world_via_snapshot(&w).unwrap();
+    assert_eq!(
+        crate::recording::hash::hash_world_state(&copy),
+        crate::recording::hash::hash_world_state(&w)
+    );
+    destroy_joint(&mut w, t, true);
+    destroy_joint(&mut w, l, true);
+    let mut hinge = default_revolute_joint_def();
+    hinge.base = lock.base;
+    hinge.base.local_frame_a.p.y = 0.56;
+    hinge.enable_spring = true;
+    hinge.hertz = 5.;
+    hinge.target_angle = 1.;
+    hinge.max_spring_torque = 0.1;
+    let id = create_revolute_joint(&mut w, &hinge);
+    w.step(1. / 60., 4);
+    assert!(crate::math_functions::length(joint_get_constraint_torque(&mut w, id)) <= 0.1001);
+    let copy = crate::recording::clone_world_via_snapshot(&w).unwrap();
+    assert_eq!(
+        crate::recording::hash::hash_world_state(&copy),
+        crate::recording::hash::hash_world_state(&w)
+    );
+    let rec = world_stop_recording(&mut w).unwrap();
+    assert!(validate_replay(rec.data(), 1));
 }

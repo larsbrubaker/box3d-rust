@@ -114,7 +114,13 @@ impl RecBuffer {
         self.append_f32(v.safety_factor);
         self.append_str(&v.name);
         self.append_u64(0); // userData not preserved
-        self.append_locks(v.motion_locks);
+        let mut locks = v.motion_locks;
+        if v.fixed_rotation {
+            locks.angular_x = true;
+            locks.angular_y = true;
+            locks.angular_z = true;
+        }
+        self.append_locks(locks);
         self.append_bool(v.enable_sleep);
         self.append_bool(v.is_awake);
         self.append_bool(v.is_bullet);
@@ -147,6 +153,36 @@ impl RecBuffer {
         self.append_bool(v.enable_speculative_contact);
     }
 
+    pub fn append_motion_lock_joint_def(&mut self, v: &crate::types::MotionLockJointDef) {
+        self.append_joint_base(&v.base);
+        self.append_bool(v.lock_linear_x);
+        self.append_bool(v.lock_linear_y);
+        self.append_bool(v.lock_linear_z);
+        self.append_bool(v.lock_angular_xy);
+    }
+    pub fn append_tire_joint_def(&mut self, v: &crate::types::TireJointDef) {
+        self.append_joint_base(&v.base);
+        self.append_vec3(v.normal);
+        self.append_f32(v.radius);
+        self.append_f32(v.half_width);
+        self.append_f32(v.max_suspension_length);
+        self.append_f32(v.rest_length);
+        self.append_f32(v.suspension_hertz);
+        self.append_f32(v.suspension_damping_ratio);
+        self.append_f32(v.bump_damping_ratio);
+        self.append_f32(v.max_suspension_force);
+        self.append_f32(v.bump_stop_hertz);
+        self.append_f32(v.bump_stop_damping_ratio);
+        self.append_f32(v.lateral_friction);
+        self.append_f32(v.rolling_friction);
+        self.append_f32(v.rolling_resistance);
+        self.append_f32(v.brake_force);
+        self.append_f32(v.tire_force_height);
+        self.append_f32(v.suspension_impulse);
+        self.append_f32(v.stop_impulse);
+        self.append_f32(v.lateral_impulse);
+        self.append_f32(v.rolling_impulse);
+    }
     fn append_joint_base(&mut self, base: &JointDef) {
         self.append_u64(0); // userData
         self.append_body_id(base.body_id_a);
@@ -449,6 +485,40 @@ impl<'a> SnapReader<'a> {
         d
     }
 
+    pub fn motion_lock_joint_def(&mut self) -> crate::types::MotionLockJointDef {
+        crate::types::MotionLockJointDef {
+            base: self.joint_base(),
+            lock_linear_x: self.bool(),
+            lock_linear_y: self.bool(),
+            lock_linear_z: self.bool(),
+            lock_angular_xy: self.bool(),
+        }
+    }
+    pub fn tire_joint_def(&mut self) -> crate::types::TireJointDef {
+        crate::types::TireJointDef {
+            base: self.joint_base(),
+            normal: self.vec3(),
+            radius: self.f32(),
+            half_width: self.f32(),
+            max_suspension_length: self.f32(),
+            rest_length: self.f32(),
+            suspension_hertz: self.f32(),
+            suspension_damping_ratio: self.f32(),
+            bump_damping_ratio: self.f32(),
+            max_suspension_force: self.f32(),
+            bump_stop_hertz: self.f32(),
+            bump_stop_damping_ratio: self.f32(),
+            lateral_friction: self.f32(),
+            rolling_friction: self.f32(),
+            rolling_resistance: self.f32(),
+            brake_force: self.f32(),
+            tire_force_height: self.f32(),
+            suspension_impulse: self.f32(),
+            stop_impulse: self.f32(),
+            lateral_impulse: self.f32(),
+            rolling_impulse: self.f32(),
+        }
+    }
     fn joint_base(&mut self) -> JointDef {
         let mut base = default_joint_def();
         let _user = self.u64();

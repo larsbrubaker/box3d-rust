@@ -129,6 +129,16 @@ fn prepare_constraint_w(
             &sims[sim_index_b[i] as usize]
         }
     });
+    let slop = crate::constants::linear_slop();
+    let limit = splat_w(-crate::constants::mesh_rest_offset() - slop);
+    let floor = gather_lanes!(|l| if (sim_lanes_a[l].flags | sim_lanes_b[l].flags)
+        & crate::body::body_flags::HAD_TIME_OF_IMPACT
+        != 0
+    {
+        0.01 * slop
+    } else {
+        -f32::MAX
+    });
     let contact_lanes: [Option<&Contact>; SIMD_WIDTH] = core::array::from_fn(|i| {
         if lane_contact_ids[i] == EMPTY_LANE {
             None
@@ -295,7 +305,12 @@ fn prepare_constraint_w(
 
             cp.anchor_as = r_a;
             cp.anchor_bs = r_b;
-            cp.base_separations = sub_w(separation, dot_w(sub_vw(r_b, r_a), normal));
+            let lifted = blend_w(
+                separation,
+                max_w(separation, floor),
+                greater_than_w(separation, limit),
+            );
+            cp.base_separations = sub_w(lifted, dot_w(sub_vw(r_b, r_a), normal));
             cp.normal_impulses = mul_w(warm_start_scale, normal_impulse);
             cp.total_normal_impulses = zero;
             cp.relative_velocities = zero;

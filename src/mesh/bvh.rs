@@ -21,6 +21,7 @@ pub(super) struct Primitive {
     pub aabb: Aabb,
     pub center: Vec3,
     pub triangle_index: i32,
+    bins: [u8; 3],
 }
 
 // C 38f2ae1 bins and bounds the primitives with four lane loads over the contiguous
@@ -251,11 +252,12 @@ fn split_binned_sah(count: i32, primitives: &mut [Primitive]) -> Split {
         };
     }
 
-    for primitive in primitives.iter().take(count as usize) {
+    for primitive in primitives.iter_mut().take(count as usize) {
         let center = primitive.center;
         let index_x = (factors[0] * (center.x - bounds.lower_bound.x)) as i32;
         let index_y = (factors[1] * (center.y - bounds.lower_bound.y)) as i32;
         let index_z = (factors[2] * (center.z - bounds.lower_bound.z)) as i32;
+        primitive.bins = [index_x as u8, index_y as u8, index_z as u8];
         debug_assert!((0..BIN_COUNT).contains(&index_x));
         debug_assert!((0..BIN_COUNT).contains(&index_y));
         debug_assert!((0..BIN_COUNT).contains(&index_z));
@@ -326,15 +328,10 @@ fn split_binned_sah(count: i32, primitives: &mut [Primitive]) -> Split {
     // Partition
     if best_bucket >= 0 {
         let axis = split.axis;
-        let factor = (BIN_COUNT as f32) * (1.0 - f32::EPSILON)
-            / (get_by_index(bounds.upper_bound, axis) - get_by_index(bounds.lower_bound, axis));
-
+        // Reuse the bin calculated while accumulating the SAH costs.
         let mut split_index = 0i32;
         for i in 0..count as usize {
-            let center = primitives[i].center;
-            let index = (factor
-                * (get_by_index(center, axis) - get_by_index(bounds.lower_bound, axis)))
-                as i32;
+            let index = primitives[i].bins[axis as usize] as i32;
             if index <= best_bucket {
                 primitives.swap(i, split_index as usize);
                 split_index += 1;
@@ -614,6 +611,7 @@ pub(super) fn collect_primitives(
             aabb: box_,
             center,
             triangle_index: index,
+            bins: [0; 3],
         });
 
         if let Some(mats) = material_indices {

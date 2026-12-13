@@ -210,7 +210,13 @@ pub fn ser_joint_sim(buf: &mut RecBuffer, s: &JointSim) {
             buf.append_bool(j.enable_motor);
         }
         JointUnion::Revolute(j) => {
-            buf.append_i32(s.type_ as i32);
+            // Keep tag 5 byte-compatible with existing recordings.
+            if j.max_spring_torque == f32::MAX {
+                buf.append_i32(s.type_ as i32);
+            } else {
+                buf.append_i32(13);
+                buf.append_f32(j.max_spring_torque);
+            }
             buf.append_vec3(j.linear_impulse);
             buf.append_vec2(j.perp_impulse);
             buf.append_f32(j.spring_impulse);
@@ -552,7 +558,8 @@ pub fn des_joint_sim(r: &mut SnapReader<'_>) -> JointSim {
             enable_limit: r.bool(),
             enable_motor: r.bool(),
         }),
-        5 => JointUnion::Revolute(RevoluteJoint {
+        5 | 13 => JointUnion::Revolute(RevoluteJoint {
+            max_spring_torque: if union_tag == 13 { r.f32() } else { f32::MAX },
             linear_impulse: r.vec3(),
             perp_impulse: r.vec2(),
             spring_impulse: r.f32(),

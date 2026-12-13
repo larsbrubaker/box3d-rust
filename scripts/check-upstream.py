@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 def git(*args):
     return subprocess.check_output(["git", "-C", root / "box3d-cpp-reference", *args], text=True)
 
-target = sys.argv[1] if len(sys.argv) > 1 else "FETCH_HEAD"
+target = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
 revision = git("rev-parse", "--verify", "--end-of-options", target + "^{commit}").strip()
 catalog = (root / "demo/native/src/catalog.rs").read_text()
 groups, scenes = catalog.split("pub const SCENES:")

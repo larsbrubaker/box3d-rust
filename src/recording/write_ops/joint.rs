@@ -227,4 +227,72 @@ impl Recording {
         self.buffer.append_joint_id(ret_id);
         self.end_record();
     }
+    /// Write framed `CreateMotionLockJoint` op.
+    pub fn write_create_motion_lock_joint(
+        &mut self,
+        world: WorldId,
+        def: &crate::types::MotionLockJointDef,
+        ret_id: JointId,
+    ) {
+        self.begin_record(RecOp::CreateMotionLockJoint as u8);
+        self.buffer.append_world_id(world);
+        self.buffer.append_motion_lock_joint_def(def);
+        self.buffer.append_joint_id(ret_id);
+        self.end_record();
+    }
+    /// Write framed `CreateTireJoint` op.
+    pub fn write_create_tire_joint(
+        &mut self,
+        world: WorldId,
+        def: &crate::types::TireJointDef,
+        ret_id: JointId,
+    ) {
+        self.begin_record(RecOp::CreateTireJoint as u8);
+        self.buffer.append_world_id(world);
+        self.buffer.append_tire_joint_def(def);
+        self.buffer.append_joint_id(ret_id);
+        self.end_record();
+    }
+    pub fn write_motion_lock_joint_enable_linear_lock(
+        &mut self,
+        id: JointId,
+        axis: i32,
+        flag: bool,
+    ) {
+        self.begin_record(RecOp::MotionLockJointEnableLinearLock as u8);
+        self.buffer.append_joint_id(id);
+        self.buffer.append_i32(axis);
+        self.buffer.append_bool(flag);
+        self.end_record();
+    }
+    pub fn write_motion_lock_joint_enable_angular_lock(&mut self, id: JointId, flag: bool) {
+        self.begin_record(RecOp::MotionLockJointEnableAngularLock as u8);
+        self.buffer.append_joint_id(id);
+        self.buffer.append_bool(flag);
+        self.end_record();
+    }
+    pub fn write_tire_joint_set_contact(
+        &mut self,
+        id: JointId,
+        point: crate::math_functions::Vec3,
+        normal: crate::math_functions::Vec3,
+    ) {
+        self.begin_record(RecOp::TireJointSetContact as u8);
+        self.buffer.append_joint_id(id);
+        self.buffer.append_vec3(point);
+        self.buffer.append_vec3(normal);
+        self.end_record();
+    }
+    pub fn write_tire_joint_set_brake_force(&mut self, id: JointId, force: f32) {
+        self.begin_record(RecOp::TireJointSetBrakeForce as u8);
+        self.buffer.append_joint_id(id);
+        self.buffer.append_f32(force);
+        self.end_record();
+    }
+    pub fn write_revolute_joint_set_max_spring_torque(&mut self, id: JointId, torque: f32) {
+        self.begin_record(RecOp::RevoluteJointSetMaxSpringTorque as u8);
+        self.buffer.append_joint_id(id);
+        self.buffer.append_f32(torque);
+        self.end_record();
+    }
 }

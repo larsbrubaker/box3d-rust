@@ -197,8 +197,7 @@ pub(crate) fn compute_separating_axis_at_width(
 /// Separating axis test at the process wide SIMD width. (b3ComputeSeparatingAxis)
 // Upstream's callers are the tests and the SAT benchmark; the solver path goes through
 // `collide_hulls_at_width` with the world's width.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn compute_separating_axis(
+pub fn compute_separating_axis(
     hull_a: &HullData,
     hull_b: &HullData,
     xf_b: Transform,

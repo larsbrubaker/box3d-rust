@@ -20,10 +20,10 @@ use box3d_rust::body::{body_get_linear_velocity, body_get_transform};
 use box3d_rust::math_functions::DEG_TO_RAD;
 
 /// FNV-1a 64 of the C driver's 900-step trace text (`f32`, see module docs).
-const C_TRACE_FNV1A_F32: u64 = 0x087c_fac3_1140_c399;
+const C_TRACE_FNV1A_F32: u64 = 0x79bd_1f36_23f7_ade2;
 /// The same trace from the C reference built with `BOX3D_DOUBLE_PRECISION` (large world
 /// mode, the `double-precision` feature of `box3d-rust`).
-const C_TRACE_FNV1A_F64: u64 = 0x9941_7400_f149_ba1e;
+const C_TRACE_FNV1A_F64: u64 = 0x63a5_664b_5f75_8ee1;
 
 /// `b3Pos` is `f64` in large world mode.
 const LARGE_WORLD: bool = std::mem::size_of::<Pos>() == 24;

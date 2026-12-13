@@ -59,7 +59,11 @@ pub struct TireJointDef {
     pub rolling_friction: f32,
     pub rolling_resistance: f32,
     pub brake_force: f32,
-    pub force_height: f32,
+    pub tire_force_height: f32,
+    pub suspension_impulse: f32,
+    pub stop_impulse: f32,
+    pub lateral_impulse: f32,
+    pub rolling_impulse: f32,
 }
 pub fn default_tire_joint_def() -> TireJointDef {
     let unit = crate::core::get_length_units_per_meter();
@@ -80,6 +84,10 @@ pub fn default_tire_joint_def() -> TireJointDef {
         rolling_friction: 0.8,
         rolling_resistance: 0.02,
         brake_force: 0.,
-        force_height: 0.,
+        tire_force_height: 0.,
+        suspension_impulse: 0.,
+        stop_impulse: 0.,
+        lateral_impulse: 0.,
+        rolling_impulse: 0.,
     }
 }

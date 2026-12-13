@@ -244,33 +244,25 @@ pub fn get_revolute_joint_force(world: &World, base: &JointSim) -> Vec3 {
     mul_sv(world.inv_h, base.revolute().linear_impulse)
 }
 
-/// (b3GetRevoluteJointTorque — recomputes perpAxisX/perpAxisY for warm
-/// starting as a side effect, so `base` is mutable like the C pointer)
+pub fn revolute_joint_set_max_spring_torque(w: &mut World, id: JointId, torque: f32) {
+    if !torque.is_finite() || torque < 0. {
+        return;
+    }
+    crate::recording::with_recording(w, |rec| {
+        rec.write_revolute_joint_set_max_spring_torque(id, torque)
+    });
+    get_joint_sim_check_type(w, id, JointType::Revolute)
+        .revolute_mut()
+        .max_spring_torque = torque;
+}
+pub fn revolute_joint_get_max_spring_torque(w: &World, id: JointId) -> f32 {
+    get_joint_sim_check_type_ref(w, id, JointType::Revolute)
+        .revolute()
+        .max_spring_torque
+}
+/// (b3GetRevoluteJointTorque)
 pub fn get_revolute_joint_torque(world: &World, base: &mut JointSim) -> Vec3 {
-    let transform_a = get_body_transform(world, base.body_id_a);
-    let local_frame_a_q = base.local_frame_a.q;
-    let mut axis = rotate_vector(local_frame_a_q, VEC3_AXIS_Z);
-    axis = rotate_vector(transform_a.q, axis);
-
-    let joint = base.revolute_mut();
-    let rel_q = inv_mul_quat(joint.frame_a.q, joint.frame_b.q);
-
-    // These are needed for warm starting
-    joint.perp_axis_x = mul_sv(
-        0.5,
-        rotate_vector(
-            joint.frame_a.q,
-            add(mul_sv(rel_q.s, VEC3_AXIS_X), cross(rel_q.v, VEC3_AXIS_X)),
-        ),
-    );
-    joint.perp_axis_y = mul_sv(
-        0.5,
-        rotate_vector(
-            joint.frame_a.q,
-            add(mul_sv(rel_q.s, VEC3_AXIS_Y), cross(rel_q.v, VEC3_AXIS_Y)),
-        ),
-    );
-
+    let joint = base.revolute();
     let axial_impulse =
         joint.spring_impulse + joint.motor_impulse + joint.lower_impulse - joint.upper_impulse;
     let mut angular_impulse = add(
@@ -279,13 +271,7 @@ pub fn get_revolute_joint_torque(world: &World, base: &mut JointSim) -> Vec3 {
     );
     angular_impulse = mul_add(angular_impulse, axial_impulse, joint.rotation_axis_z);
 
-    // todo add pivot torque
-    let impulse = mul_add(
-        angular_impulse,
-        joint.spring_impulse + joint.motor_impulse + joint.lower_impulse - joint.upper_impulse,
-        axis,
-    );
-    mul_sv(world.inv_h, impulse)
+    mul_sv(world.inv_h, angular_impulse)
 }
 
 /// (b3PrepareRevoluteJoint)
@@ -347,6 +333,7 @@ pub fn prepare_revolute_joint(world: &World, base: &mut JointSim, context: &Step
 
     let delta_center = sub_pos(body_sim_b.center, body_sim_a.center);
 
+    let fixed_rotation = base.fixed_rotation;
     let joint = base.revolute_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -368,7 +355,11 @@ pub fn prepare_revolute_joint(world: &World, base: &mut JointSim, context: &Step
         joint.rotation_axis_z = rotation_axis_z;
     }
 
-    let rel_q = inv_mul_quat(joint.frame_a.q, joint.frame_b.q);
+    let mut qb = joint.frame_b.q;
+    if dot_quat(joint.frame_a.q, qb) < 0. {
+        qb = negate_quat(qb);
+    }
+    let rel_q = inv_mul_quat(joint.frame_a.q, qb);
 
     {
         // These are needed for warm starting
@@ -392,6 +383,8 @@ pub fn prepare_revolute_joint(world: &World, base: &mut JointSim, context: &Step
 
     if !context.enable_warm_starting {
         joint.linear_impulse = VEC3_ZERO;
+    }
+    if !context.enable_warm_starting || fixed_rotation {
         joint.perp_impulse = VEC2_ZERO;
         joint.motor_impulse = 0.0;
         joint.spring_impulse = 0.0;
@@ -518,15 +511,23 @@ pub fn solve_revolute_joint(
             // Get the substep relative rotation
             let target_angle = joint.target_angle;
             let angle = get_twist_angle(rel_q);
-            let c = angle - target_angle;
+            let c = crate::math_functions::unwind_angle(angle - target_angle);
 
             let bias = joint.spring_softness.bias_rate * c;
             let mass_scale = joint.spring_softness.mass_scale;
             let impulse_scale = joint.spring_softness.impulse_scale;
 
-            let delta_impulse = -mass_scale * joint.axial_mass * (axial_cdot + bias)
+            let mut delta_impulse = -mass_scale * joint.axial_mass * (axial_cdot + bias)
                 - impulse_scale * joint.spring_impulse;
-            joint.spring_impulse += delta_impulse;
+            let max_impulse = context.h * joint.max_spring_torque;
+            let next = joint.spring_impulse + delta_impulse;
+            if next.abs() > max_impulse {
+                let clamped = clamp_float(next, -max_impulse, max_impulse);
+                delta_impulse = clamped - joint.spring_impulse;
+                joint.spring_impulse = clamped;
+            } else {
+                joint.spring_impulse = next;
+            }
 
             axial_cdot += k * delta_impulse;
             axial_impulse += delta_impulse;

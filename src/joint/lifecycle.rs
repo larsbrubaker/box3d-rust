@@ -291,8 +291,28 @@ pub(crate) fn create_joint(world: &mut World, def: &JointDef, joint_type: JointT
     joint_id
 }
 
+pub(super) fn valid_base(world: &World, def: &JointDef) -> bool {
+    def.internal_value == crate::core::SECRET_COOKIE
+        && def.body_id_a != def.body_id_b
+        && crate::body::body_is_valid(world, def.body_id_a)
+        && crate::body::body_is_valid(world, def.body_id_b)
+        && is_valid_transform(def.local_frame_a)
+        && is_valid_transform(def.local_frame_b)
+        && [
+            def.constraint_hertz,
+            def.constraint_damping_ratio,
+            def.force_threshold,
+            def.torque_threshold,
+        ]
+        .into_iter()
+        .all(|v| v.is_finite() && v >= 0.)
+}
+
 /// (b3CreateFilterJoint)
 pub fn create_filter_joint(world: &mut World, def: &FilterJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(!world.locked);
     if world.locked {
@@ -309,6 +329,9 @@ pub fn create_filter_joint(world: &mut World, def: &FilterJointDef) -> JointId {
 
 /// (b3CreateDistanceJoint)
 pub fn create_distance_joint(world: &mut World, def: &DistanceJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(is_valid_float(def.length) && def.length > 0.0);
     debug_assert!(def.lower_spring_force <= def.upper_spring_force);
@@ -348,6 +371,9 @@ pub fn create_distance_joint(world: &mut World, def: &DistanceJointDef) -> Joint
 
 /// (b3CreateMotorJoint)
 pub fn create_motor_joint(world: &mut World, def: &MotorJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(!world.locked);
     if world.locked {
@@ -379,6 +405,9 @@ pub fn create_motor_joint(world: &mut World, def: &MotorJointDef) -> JointId {
 
 /// Create a mover joint. (b3CreateMoverJoint)
 pub fn create_mover_joint(world: &mut World, def: &MoverJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(is_valid_vec3(def.linear_velocity));
     debug_assert!(is_valid_float(def.max_force) && def.max_force >= 0.0);
@@ -404,6 +433,9 @@ pub fn create_mover_joint(world: &mut World, def: &MoverJointDef) -> JointId {
 
 /// Create a pogo joint. (b3CreatePogoJoint)
 pub fn create_pogo_joint(world: &mut World, def: &PogoJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(is_valid_vec3(def.normal) && is_normalized(def.normal));
     debug_assert!(is_valid_float(def.rest_length) && def.rest_length >= 0.0);
@@ -441,6 +473,9 @@ pub fn create_pogo_joint(world: &mut World, def: &PogoJointDef) -> JointId {
 
 /// (b3CreateParallelJoint)
 pub fn create_parallel_joint(world: &mut World, def: &ParallelJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(is_valid_float(def.hertz) && def.hertz >= 0.0);
     debug_assert!(is_valid_float(def.damping_ratio) && def.damping_ratio >= 0.0);
@@ -468,6 +503,9 @@ pub fn create_parallel_joint(world: &mut World, def: &ParallelJointDef) -> Joint
 
 /// (b3CreateSphericalJoint)
 pub fn create_spherical_joint(world: &mut World, def: &SphericalJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!((0.0..=0.99 * PI).contains(&def.cone_angle));
     debug_assert!(crate::math_functions::is_valid_quat(def.target_rotation));
@@ -507,6 +545,9 @@ pub fn create_spherical_joint(world: &mut World, def: &SphericalJointDef) -> Joi
 
 /// (b3CreateWeldJoint)
 pub fn create_weld_joint(world: &mut World, def: &WeldJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(def.angular_hertz >= 0.0);
     debug_assert!(def.angular_damping_ratio >= 0.0);
@@ -536,6 +577,9 @@ pub fn create_weld_joint(world: &mut World, def: &WeldJointDef) -> JointId {
 
 /// (b3CreateRevoluteJoint)
 pub fn create_revolute_joint(world: &mut World, def: &RevoluteJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(!world.locked);
     if world.locked {
@@ -556,6 +600,7 @@ pub fn create_revolute_joint(world: &mut World, def: &RevoluteJointDef) -> Joint
     joint.lower_angle = clamp_float(lower_angle, -0.99 * PI, 0.99 * PI);
     joint.upper_angle = clamp_float(upper_angle, -0.99 * PI, 0.99 * PI);
 
+    joint.max_spring_torque = def.max_spring_torque;
     joint.max_motor_torque = def.max_motor_torque;
     joint.motor_speed = def.motor_speed;
     joint.enable_spring = def.enable_spring;
@@ -565,12 +610,18 @@ pub fn create_revolute_joint(world: &mut World, def: &RevoluteJointDef) -> Joint
     let id = make_joint_id(world, joint_id);
     crate::recording::capture::rec(world, |rec, wid| {
         rec.write_create_revolute_joint(wid, def, id);
+        if def.max_spring_torque != f32::MAX {
+            rec.write_revolute_joint_set_max_spring_torque(id, def.max_spring_torque);
+        }
     });
     id
 }
 
 /// (b3CreatePrismaticJoint)
 pub fn create_prismatic_joint(world: &mut World, def: &PrismaticJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(def.lower_translation <= def.upper_translation);
     debug_assert!(!world.locked);
@@ -603,6 +654,9 @@ pub fn create_prismatic_joint(world: &mut World, def: &PrismaticJointDef) -> Joi
 
 /// (b3CreateWheelJoint)
 pub fn create_wheel_joint(world: &mut World, def: &WheelJointDef) -> JointId {
+    if !valid_base(world, &def.base) {
+        return crate::id::NULL_JOINT_ID;
+    }
     debug_assert!(def.base.internal_value == crate::core::SECRET_COOKIE);
     debug_assert!(def.lower_suspension_limit <= def.upper_suspension_limit);
     debug_assert!(!world.locked);

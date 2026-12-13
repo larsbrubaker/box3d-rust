@@ -70,7 +70,39 @@ impl JointSim {
     }
 }
 pub fn create_tire_joint(w: &mut World, d: &TireJointDef) -> JointId {
-    if w.locked {
+    if w.locked
+        || !super::lifecycle::valid_base(w, &d.base)
+        || !is_valid_vec3(d.normal)
+        || !is_normalized(d.normal)
+        || d.half_width > d.radius
+        || ![
+            d.radius,
+            d.half_width,
+            d.max_suspension_length,
+            d.rest_length,
+            d.suspension_hertz,
+            d.suspension_damping_ratio,
+            d.bump_damping_ratio,
+            d.max_suspension_force,
+            d.bump_stop_hertz,
+            d.bump_stop_damping_ratio,
+            d.lateral_friction,
+            d.rolling_friction,
+            d.rolling_resistance,
+            d.brake_force,
+        ]
+        .into_iter()
+        .all(|x| x.is_finite() && x >= 0.)
+        || ![
+            d.tire_force_height,
+            d.suspension_impulse,
+            d.stop_impulse,
+            d.lateral_impulse,
+            d.rolling_impulse,
+        ]
+        .into_iter()
+        .all(f32::is_finite)
+    {
         return NULL_JOINT_ID;
     }
     let idx = super::lifecycle::create_joint(w, &d.base, JointType::Tire);
@@ -94,10 +126,16 @@ pub fn create_tire_joint(w: &mut World, d: &TireJointDef) -> JointId {
         rolling_friction: d.rolling_friction,
         rolling_resistance: d.rolling_resistance,
         brake_force: d.brake_force,
-        force_height: d.force_height,
+        force_height: d.tire_force_height,
+        suspension_impulse: d.suspension_impulse,
+        stop_impulse: d.stop_impulse,
+        lateral_impulse: d.lateral_impulse,
+        rolling_impulse: d.rolling_impulse,
         ..Default::default()
     };
-    make_joint_id(w, idx)
+    let id = make_joint_id(w, idx);
+    crate::recording::capture::rec(w, |rec, wid| rec.write_create_tire_joint(wid, d, id));
+    id
 }
 fn tire(w: &World, id: JointId) -> &TireJoint {
     get_joint_sim_check_type_ref(w, id, JointType::Tire).tire()
@@ -121,14 +159,27 @@ pub fn tire_joint_is_saturated(w: &World, id: JointId) -> bool {
     tire(w, id).saturated
 }
 pub fn tire_joint_set_brake_force(w: &mut World, id: JointId, force: f32) {
+    if !force.is_finite() || force < 0. || tire(w, id).brake_force == force {
+        return;
+    }
+    crate::recording::with_recording(w, |rec| rec.write_tire_joint_set_brake_force(id, force));
     get_joint_sim_check_type(w, id, JointType::Tire)
         .tire_mut()
         .brake_force = force.max(0.);
 }
 pub fn tire_joint_set_contact(w: &mut World, id: JointId, point: Vec3, normal: Vec3) {
+    if !is_valid_vec3(point) || !is_valid_vec3(normal) || !is_normalized(normal) {
+        return;
+    }
+    let b = get_joint_sim_check_type_ref(w, id, JointType::Tire);
+    let local = inv_rotate_vector(get_body_transform(w, b.body_id_a).q, normal);
+    if b.local_frame_a.p == point && b.tire().local_normal == local {
+        return;
+    }
+    crate::recording::with_recording(w, |rec| rec.write_tire_joint_set_contact(id, point, normal));
     let b = get_joint_sim_check_type(w, id, JointType::Tire);
     b.local_frame_a.p = point;
-    b.tire_mut().local_normal = normal;
+    b.tire_mut().local_normal = local;
 }
 pub fn tire_joint_get_normal(w: &World, id: JointId) -> Vec3 {
     let b = get_joint_sim_check_type_ref(w, id, JointType::Tire);
@@ -146,8 +197,7 @@ pub fn tire_joint_get_suspension_length(w: &World, id: JointId) -> f32 {
     let n = tire_joint_get_normal(w, id);
     let q = mul_quat(t.q, b.local_frame_b.q);
     let r = j.radius_at(n, rotate_vector(q, VEC3_AXIS_Z));
-    ((dot(d, n) - r) / dot(n, rotate_vector(q, VEC3_AXIS_X)).max(0.25))
-        .clamp(0., j.max_suspension_length)
+    (dot(d, n) - r) / dot(n, rotate_vector(q, VEC3_AXIS_X)).max(0.25)
 }
 pub fn tire_joint_get_normal_force(w: &World, id: JointId) -> f32 {
     let j = tire(w, id);

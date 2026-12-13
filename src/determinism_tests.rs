@@ -36,10 +36,10 @@ use crate::world::World;
 // step and the state hash differ from the float build. Both modes are
 // internally deterministic. Values from test_determinism.c.
 #[cfg(feature = "double-precision")]
-const RAGDOLL_SLEEP_STEP: i32 = 282;
+const RAGDOLL_SLEEP_STEP: i32 = 298;
 #[cfg(feature = "double-precision")]
-const RAGDOLL_HASH: u32 = 0x6E4B_13AD;
-// Wave pile and mesh drop use upstream test/test_determinism.c at 8f3b2e1.
+const RAGDOLL_HASH: u32 = 0x7ACB_1AFA;
+// Ragdoll, wave pile and mesh drop use test/test_determinism.c at c49bcc6.
 #[cfg(feature = "double-precision")]
 const WAVE_PILE_SLEEP_STEP: i32 = 316;
 #[cfg(feature = "double-precision")]
@@ -53,14 +53,14 @@ const QUERY_SPAWN_HIT_COUNT: i32 = 59;
 #[cfg(feature = "double-precision")]
 const QUERY_SPAWN_QUERY_HASH: u32 = 0x5B44_29DC;
 #[cfg(feature = "double-precision")]
-const MESH_DROP_SLEEP_STEP: i32 = 197;
+const MESH_DROP_SLEEP_STEP: i32 = 221;
 #[cfg(feature = "double-precision")]
-const MESH_DROP_HASH: u32 = 0xA2E8_BB21;
+const MESH_DROP_HASH: u32 = 0x3395_4B85;
 
 #[cfg(not(feature = "double-precision"))]
-const RAGDOLL_SLEEP_STEP: i32 = 277;
+const RAGDOLL_SLEEP_STEP: i32 = 306;
 #[cfg(not(feature = "double-precision"))]
-const RAGDOLL_HASH: u32 = 0x5E04_2B6E;
+const RAGDOLL_HASH: u32 = 0xACFD_7F3B;
 #[cfg(not(feature = "double-precision"))]
 const WAVE_PILE_SLEEP_STEP: i32 = 300;
 #[cfg(not(feature = "double-precision"))]
@@ -74,9 +74,9 @@ const QUERY_SPAWN_HIT_COUNT: i32 = 59;
 #[cfg(not(feature = "double-precision"))]
 const QUERY_SPAWN_QUERY_HASH: u32 = 0xE327_1F3D;
 #[cfg(not(feature = "double-precision"))]
-const MESH_DROP_SLEEP_STEP: i32 = 197;
+const MESH_DROP_SLEEP_STEP: i32 = 221;
 #[cfg(not(feature = "double-precision"))]
-const MESH_DROP_HASH: u32 = 0x96B6_2947;
+const MESH_DROP_HASH: u32 = 0xD142_1FCF;
 
 // SingleRollingMixTest has no golden in test_determinism.c (it only compares widths). These
 // come from the scalar C build (BOX3D_DISABLE_SIMD) of efca0c1, run with one worker.

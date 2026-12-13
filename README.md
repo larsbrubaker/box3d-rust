@@ -51,16 +51,16 @@ bootstrap page, Studio module and its generated bindings.
 
 ### Upstream coverage
 
-The reference checkout remains at `38f2ae1`. Studio was compared with
+The reference submodule is pinned to
 [upstream c49bcc6](https://github.com/erincatto/box3d/tree/c49bcc63b0a4adabab43042cdcafd6cf9d5cedf3).
-The port includes static-only ray, shape cast and overlap queries, and mesh
-contact reduction from `8f3b2e1`. The mesh determinism and character traces use
-that revision. Studio also uses the Rust motion-lock and tire joints, including
-suspension, friction and braking. The Ghost and Manifold views open on selected
-setups. Wagon has a simplified course and draft controls. Registration coverage
-does not imply full parity with the C++ controls, diagnostics or engine. The
-task scheduler, wide solver, recording commands and remaining engine changes
-still need comparison and porting.
+The Rust engine includes static-only queries, bounded mesh contacts, cached BVH bins,
+thin-hull rejection, revised time-of-impact handling, motion-lock and tire joints,
+and revolute spring torque limits. Both 900-step character traces and the
+ragdoll and mesh-drop checks use this revision in both precision modes.
+
+The Ghost and Manifold views open on selected setups. Wagon has a simplified
+course and draft controls. The registration audit checks names. It does not
+check all controls, diagnostics, recording compatibility or engine behavior.
 
 To list upstream changes and missing or renamed samples without moving the pin,
 run the following from a checkout with the reference submodule initialized.
@@ -82,7 +82,7 @@ Drop benchmark.
 ## Reference tests
 
 Box3D was released by Erin Catto in June 2026. The pinned reference source lives in the
-`box3d-cpp-reference/` submodule (`38f2ae1`), and this port follows the same
+`box3d-cpp-reference/` submodule (`c49bcc6`), and this port follows the same
 playbook that took [box2d-rust](https://github.com/larsbrubaker/box2d-rust) to completion:
 whole modules in dependency order, each landing with its portion of the upstream C test
 suite.
@@ -108,9 +108,14 @@ suite.
 | Debug draw (b3DebugDraw / b3World_Draw) | ✅ | ✅ (authored) |
 | Snapshots and recording/replay | ✅ | ✅ (test_recording.c) |
 
-Not ported (by design): the task scheduler/worker threads (the port is serial), SIMD
-codepaths (the scalar `BOX3D_DISABLE_SIMD` path is the behavioral reference), and the C
-arena/block allocators (Rust `Vec`s).
+Use `World::begin_step` and `TaskBatch::continue_step` to pull the broad phase,
+collision, solve and sensor tasks. Each batch currently contains one serial task.
+Dropping a batch finishes the step.
+
+The Rust solver runs serially and uses the scalar `BOX3D_DISABLE_SIMD` build as its
+behavioral reference. The upstream worker scheduler and hardware SIMD paths remain
+unported. Storage uses Rust collections. The Rust recorder keeps compatibility
+with the bundled recording and uses extensions for new joint data.
 
 ## Quick start
 

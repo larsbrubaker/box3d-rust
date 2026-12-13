@@ -40,7 +40,5 @@ pub use types::{
 
 #[cfg(test)]
 pub(crate) use edge_candidates::test_edge_candidate_sorted;
-#[cfg(test)]
-pub(crate) use separating_axis::compute_separating_axis;
-#[cfg(test)]
-pub(crate) use types::get_best_axis;
+pub use separating_axis::compute_separating_axis;
+pub use types::{get_best_axis, AxisQuery, SeparatingAxis};

@@ -176,6 +176,9 @@ fn ghost(f: &mut Frame, name: &str, xf: Transform, r: Quat) -> usize {
     hits
 }
 pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>) -> usize {
+    if name == "SAT vs GJK" && info.is_empty() {
+        benchmark(info);
+    }
     let (p, r) = match name {
         "Hull 2D" => return hull2(f),
         "Encroach Cast" => return cast(f),
@@ -208,7 +211,8 @@ pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>) -> usize {
         return ghost(f, name, xf, r);
     }
     let slab = make_box_hull(2., 0.25, 1.);
-    let complex = (name != "Edge Axis Wedge").then(|| create_complex_hull(2.).unwrap());
+    let complex = (name != "Edge Axis Wedge")
+        .then(|| create_complex_hull(if name == "SAT vs GJK" { 0.5 } else { 2. }).unwrap());
     let h = complex.as_ref().unwrap_or(&slab.base);
     let tris = hull_triangles(h);
     f.solid(Vec3::ZERO, Q, &tris);
@@ -248,4 +252,60 @@ pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>) -> usize {
         f.rod(g(d.point_a), g(d.point_b), 0.04);
     }
     a.point_count as usize
+}
+
+// Generate a reproducible batch just inside the speculative band. Placement
+// iterations are deliberately outside both measured loops (shared/sat_benchmark.c).
+fn benchmark(info: &mut Vec<f32>) {
+    use box3d_rust::manifold::{compute_separating_axis, get_best_axis};
+    use web_time::Instant;
+    let h = create_complex_hull(0.5).unwrap();
+    let proxy = make_proxy(get_hull_points(&h), 0.);
+    let target = 0.5 * box3d_rust::constants::speculative_distance();
+    let mut rng = XorShift32::with_seed(1234);
+    let mut rotation = || {
+        let axis = m::normalize(rng.vec3(-m::VEC3_ONE, m::VEC3_ONE));
+        m::make_quat_from_axis_angle(axis, rng.range(0., std::f32::consts::TAU))
+    };
+    let mut cases = Vec::with_capacity(1000);
+    for _ in 0..1000 {
+        let rot = rotation();
+        let p = 2.5 * m::rotate_vector(rotation(), m::VEC3_AXIS_X);
+        let mut case = DistanceInput {
+            proxy_a: proxy,
+            proxy_b: proxy,
+            transform: Transform::new(p, rot),
+            use_radii: false,
+        };
+        let mut cache = SimplexCache::default();
+        for _ in 0..20 {
+            let hit = shape_distance(&case, &mut cache, None);
+            let err = hit.distance - target;
+            if err.abs() < target * 0.01 {
+                break;
+            }
+            case.transform.p -= err * hit.normal;
+        }
+        cases.push(case);
+    }
+    let now = Instant::now();
+    let mut sum = 0.;
+    for case in &cases {
+        sum += shape_distance(case, &mut SimplexCache::default(), None).distance;
+    }
+    let gjk = now.elapsed().as_secs_f32() * 1000.;
+    let now = Instant::now();
+    let mut separation = 0.;
+    for case in &cases {
+        separation +=
+            get_best_axis(&compute_separating_axis(&h, &h, case.transform, true)).separation;
+    }
+    let sat = now.elapsed().as_secs_f32() * 1000.;
+    std::hint::black_box((sum, separation));
+    let xf = cases[0].transform;
+    info.extend([sat, gjk]);
+    info.resize(14, 0.);
+    info.extend(g(xf.p).to_array());
+    info.extend(g(xf.q.v).to_array());
+    info.push(xf.q.s);
 }

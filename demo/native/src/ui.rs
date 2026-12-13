@@ -350,11 +350,18 @@ impl<'a> Ui<'a> {
             h - 124.,
             12.,
             p.muted,
-            &format!(
-                "Frame {}    /    {:.2} s",
-                app.steps,
-                app.steps as f32 / 60.
-            ),
+            &if app.name() == "SAT vs GJK" && app.info.len() >= 2 {
+                format!(
+                    "1,000 pairs    /    SAT {:.2} ms    /    GJK {:.2} ms",
+                    app.info[0], app.info[1]
+                )
+            } else {
+                format!(
+                    "Frame {}    /    {:.2} s",
+                    app.steps,
+                    app.steps as f32 / 60.
+                )
+            },
         );
         u.button(
             Rect::new(w - 310., h - 111., 84., 32.),
@@ -406,7 +413,7 @@ impl<'a> Ui<'a> {
                 app.theme == mode,
             );
         }
-        let hints = if app.name() == "Driving" {
+        let hints = if matches!(app.name(), "Driving" | "Wagon" | "Raycast Vehicle") {
             "WASD   Drive       Drag   Orbit       Scroll   Zoom"
         } else if app.controlled() {
             "WASD   Move       Space   Jump       Drag   Orbit       Scroll   Zoom"

@@ -516,6 +516,21 @@ pub fn body_enable_hit_events(world: &mut World, body_id: BodyId, flag: bool) {
     }
 }
 
+/// Set the full angular lock while retaining any legacy translation locks.
+pub fn body_set_fixed_rotation(world: &mut World, id: BodyId, flag: bool) {
+    let mut locks = body_get_motion_locks(world, id);
+    if (locks.angular_x && locks.angular_y && locks.angular_z) == flag {
+        return;
+    }
+    locks.angular_x = flag;
+    locks.angular_y = flag;
+    locks.angular_z = flag;
+    body_set_motion_locks(world, id, locks);
+}
+pub fn body_is_fixed_rotation(world: &World, id: BodyId) -> bool {
+    let locks = body_get_motion_locks(world, id);
+    locks.angular_x && locks.angular_y && locks.angular_z
+}
 /// (b3Body_SetMotionLocks)
 pub fn body_set_motion_locks(world: &mut World, body_id: BodyId, locks: crate::types::MotionLocks) {
     crate::recording::with_recording(world, |rec| {

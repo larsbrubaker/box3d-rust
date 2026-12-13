@@ -346,6 +346,7 @@ pub struct RevoluteJointDef {
     pub lower_angle: f32,
     pub upper_angle: f32,
     pub enable_motor: bool,
+    pub max_spring_torque: f32,
     pub max_motor_torque: f32,
     pub motor_speed: f32,
 }
@@ -362,6 +363,7 @@ pub fn default_revolute_joint_def() -> RevoluteJointDef {
         lower_angle: 0.0,
         upper_angle: 0.0,
         enable_motor: false,
+        max_spring_torque: f32::MAX,
         max_motor_torque: 0.0,
         motor_speed: 0.0,
     }

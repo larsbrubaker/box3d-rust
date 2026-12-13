@@ -180,7 +180,7 @@ pub(crate) const MAX_CLIP_POINTS: usize = 64;
 
 /// A single separating axis (face-A, face-B, or edge-pair). (b3SeparatingAxis)
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub(crate) struct SeparatingAxis {
+pub struct SeparatingAxis {
     pub normal: Vec3,
     pub separation: f32,
     pub index_a: i32,
@@ -193,7 +193,7 @@ pub(crate) struct SeparatingAxis {
 /// axis of each of the three feature types plus the feature that separated the hulls
 /// (if any). (b3AxisQuery)
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub(crate) struct AxisQuery {
+pub struct AxisQuery {
     pub face_a: SeparatingAxis,
     pub face_b: SeparatingAxis,
     pub edge: SeparatingAxis,
@@ -203,8 +203,7 @@ pub(crate) struct AxisQuery {
 }
 
 /// Return the deepest of the three axes. Used by SAT tests. (b3GetBestAxis)
-#[cfg(test)]
-pub(crate) fn get_best_axis(query: &AxisQuery) -> SeparatingAxis {
+pub fn get_best_axis(query: &AxisQuery) -> SeparatingAxis {
     debug_assert!(query.face_a.type_ == SeparatingFeature::FaceAxisA);
     debug_assert!(query.edge.type_ == SeparatingFeature::EdgePairAxis);
     debug_assert!(query.face_b.type_ == SeparatingFeature::FaceAxisB);

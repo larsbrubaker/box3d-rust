@@ -32,9 +32,7 @@ fn init_character(world: &mut World, position: Pos) -> (RigidbodyCharacter, Vec<
     let mut body_def = default_body_def();
     body_def.type_ = BodyType::Dynamic;
     body_def.position = position;
-    body_def.motion_locks.angular_x = true;
-    body_def.motion_locks.angular_y = true;
-    body_def.motion_locks.angular_z = true;
+    body_def.fixed_rotation = true;
     body_def.enable_sleep = false;
     body_def.enable_contact_recycling = false;
     body_def.name = String::from("character");

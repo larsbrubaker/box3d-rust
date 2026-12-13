@@ -329,7 +329,7 @@ pub fn closest_point_on_triangle(a: Vec3, b: Vec3, c: Vec3, q: Vec3) -> Triangle
 
     let d3 = dot(ab, bq);
     let d4 = dot(ac, bq);
-    if d3 > 0.0 && d4 <= d3 {
+    if d3 >= 0.0 && d4 <= d3 {
         return TrianglePoint {
             point: b,
             feature: TriangleFeature::Vertex2,

@@ -38,6 +38,7 @@ mod query;
 mod static_query;
 pub use static_query::*;
 mod step;
+pub use step::{StepTask, TaskBatch};
 mod validate;
 
 pub use api::*;

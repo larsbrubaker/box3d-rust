@@ -383,6 +383,114 @@ pub(super) fn dispatch(
             }
             let _ = (payload_start, payload_size);
         }
+        RecOp::CreateMotionLockJoint => {
+            let mut s = rdr.snap();
+            let _world_id = s.world_id();
+            let def = s.motion_lock_joint_def();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                let mut s2 = rdr.snap();
+                let rec_id = s2.joint_id();
+                rdr.sync_from(&s2);
+                let mut def = def;
+                def.base.body_id_a = rdr.make_body_id(def.base.body_id_a);
+                def.base.body_id_b = rdr.make_body_id(def.base.body_id_b);
+                let got = crate::joint::create_motion_lock_joint(world, &def);
+                RecReader::check_id(
+                    &mut rdr.ok,
+                    "joint",
+                    got.index1,
+                    got.generation,
+                    rec_id.index1,
+                    rec_id.generation,
+                );
+            }
+            let _ = (payload_start, payload_size);
+        }
+        RecOp::CreateTireJoint => {
+            let mut s = rdr.snap();
+            let _world_id = s.world_id();
+            let def = s.tire_joint_def();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                let mut s2 = rdr.snap();
+                let rec_id = s2.joint_id();
+                rdr.sync_from(&s2);
+                let mut def = def;
+                def.base.body_id_a = rdr.make_body_id(def.base.body_id_a);
+                def.base.body_id_b = rdr.make_body_id(def.base.body_id_b);
+                let got = crate::joint::create_tire_joint(world, &def);
+                RecReader::check_id(
+                    &mut rdr.ok,
+                    "joint",
+                    got.index1,
+                    got.generation,
+                    rec_id.index1,
+                    rec_id.generation,
+                );
+            }
+            let _ = (payload_start, payload_size);
+        }
+        RecOp::MotionLockJointEnableLinearLock => {
+            let mut s = rdr.snap();
+            let id = s.joint_id();
+            let axis = s.i32();
+            let flag = s.bool();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                crate::joint::motion_lock_joint_enable_linear_lock(
+                    world,
+                    rdr.make_joint_id(id),
+                    axis as usize,
+                    flag,
+                );
+            }
+        }
+        RecOp::MotionLockJointEnableAngularLock => {
+            let mut s = rdr.snap();
+            let id = s.joint_id();
+            let flag = s.bool();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                crate::joint::motion_lock_joint_enable_angular_lock(
+                    world,
+                    rdr.make_joint_id(id),
+                    flag,
+                );
+            }
+        }
+        RecOp::TireJointSetContact => {
+            let mut s = rdr.snap();
+            let id = s.joint_id();
+            let point = s.vec3();
+            let normal = s.vec3();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                crate::joint::tire_joint_set_contact(world, rdr.make_joint_id(id), point, normal);
+            }
+        }
+        RecOp::TireJointSetBrakeForce => {
+            let mut s = rdr.snap();
+            let id = s.joint_id();
+            let force = s.f32();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                crate::joint::tire_joint_set_brake_force(world, rdr.make_joint_id(id), force);
+            }
+        }
+        RecOp::RevoluteJointSetMaxSpringTorque => {
+            let mut s = rdr.snap();
+            let id = s.joint_id();
+            let torque = s.f32();
+            rdr.sync_from(&s);
+            if rdr.ok {
+                crate::joint::revolute_joint_set_max_spring_torque(
+                    world,
+                    rdr.make_joint_id(id),
+                    torque,
+                );
+            }
+        }
         _ => return false,
     }
     true
