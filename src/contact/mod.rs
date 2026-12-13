@@ -41,6 +41,8 @@ pub mod contact_flags {
     pub const RELATIVE_TRANSFORM_VALID: u32 = 0x0080_0000;
     /// Enable speculative contact points
     pub const ENABLE_SPECULATIVE_POINTS: u32 = 0x0100_0000;
+    /// Refresh cached separations during constraint preparation.
+    pub(crate) const SIM_RECYCLED: u32 = 0x0200_0000;
 }
 
 /// Contact cache: SAT or GJK simplex. (b3ContactCache)

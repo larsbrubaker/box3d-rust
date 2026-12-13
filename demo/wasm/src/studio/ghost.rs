@@ -36,7 +36,7 @@ fn grid(
             let a = j * (nx + 1) + i;
             let c = a + nx + 1;
             if i < nx && j < nz {
-                mesh.indices.extend(if alternate && (i + j) % 2 == 1 {
+                mesh.indices.extend(if !alternate || (i + j) % 2 == 1 {
                     [a, c, a + 1, a + 1, c, c + 1]
                 } else {
                     [a, c, c + 1, a, c + 1, a + 1]
@@ -98,7 +98,7 @@ fn hub(saddle: bool) -> MeshDef {
     }
     mesh
 }
-fn ground(w: &mut World, sd: &ShapeDef, mesh: MeshDef) {
+pub(super) fn ground(w: &mut World, sd: &ShapeDef, mesh: MeshDef) {
     let data = create_mesh(&mesh, None).unwrap();
     let body = create_body(w, &default_body_def());
     create_mesh_shape(w, body, sd, &data, VEC3_ONE);
@@ -122,24 +122,19 @@ pub fn build(w: &mut World, scene: Regression) {
             pos(-13., 0.5, -5.),
             3.,
         ),
-        Crest => (grid(238, 16, 0.25, 0., true, crest), pos(1., 0.5, 0.), 4.),
-        Peak => (hub(false), pos(-6.5, 0.5, 0.), 5.),
+        Crest => (grid(238, 16, 0.25, 0., true, crest), pos(2., 0.21, 0.), 4.),
+        Peak => (hub(false), pos(-6.5, 0.21, 0.), 5.),
         Saddle => (
             hub(true),
-            pos(0., 1.5 + 1.5 * 32f32.to_radians().tan(), 0.),
+            pos(0., 1.25 + 1.5 * 32f32.to_radians().tan(), 0.),
             0.,
         ),
         Diagonal => (
             grid(160, 160, 0.25, -20., false, |x, z| {
                 0.1 * (TAU * (x + z) / (SQRT_2 * 6.)).sin()
             }),
-            pos(-17.67767, 0.6, -17.67767),
+            pos(-17.67767, 0.26 + 0.1 * (-25. * TAU / 6.).sin(), -17.67767),
             5.,
-        ),
-        Scenarios => (
-            grid(128, 16, 0.25, -16., true, |_, _| 0.),
-            pos(-14., 0.5, 0.),
-            6.,
         ),
         _ => unreachable!(),
     };
@@ -166,7 +161,7 @@ pub fn build(w: &mut World, scene: Regression) {
             if scene == Diagonal {
                 sd.base_material.friction = 0.6;
                 bd.linear_velocity = (speed / SQRT_2) * (VEC3_AXIS_X + VEC3_AXIS_Z);
-                bd.angular_velocity = 2. * cross(VEC3_AXIS_Y, bd.linear_velocity);
+                bd.angular_velocity = 4. * cross(VEC3_AXIS_Y, bd.linear_velocity);
             }
             let s = create_body(w, &bd);
             create_sphere_shape(
@@ -175,11 +170,11 @@ pub fn build(w: &mut World, scene: Regression) {
                 &sd,
                 &Sphere {
                     center: VEC3_ZERO,
-                    radius: 0.5,
+                    radius: 0.25,
                 },
             );
         }
-        _ => block(w, &bd, &sd, [0.5; 3]),
+        _ => block(w, &bd, &sd, [0.4, 0.2, 0.4]),
     }
 }
 fn circuit(w: &mut World) {

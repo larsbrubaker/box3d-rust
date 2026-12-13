@@ -58,7 +58,9 @@ thin-hull rejection, revised time-of-impact handling, motion-lock and tire joint
 and revolute spring torque limits. Both 900-step character traces and the
 ragdoll and mesh-drop checks use this revision in both precision modes.
 
-The Ghost and Manifold views open on selected setups. Wagon has a simplified
+Ghost / Scenarios lets you cycle through nine tracks and five body shapes.
+Manifold / Hull Ghost and Sphere Ghost offer 22 cases in total, with a toggle
+for filtered or raw contacts. Ghost Oracle covers the flat seam. Wagon has a simplified
 course and draft controls. The registration audit checks names. It does not
 check all controls, diagnostics, recording compatibility or engine behavior.
 

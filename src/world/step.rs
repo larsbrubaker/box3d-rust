@@ -41,7 +41,7 @@ impl TaskBatch<'_> {
                 Some(Collide)
             }
             Collide => {
-                crate::contact::collide(w, self.context.dt);
+                crate::contact::collide_step(w, self.context.dt, self.context.dt > 0.);
                 if self.context.dt > 0. {
                     Some(Solve)
                 } else {

@@ -279,9 +279,9 @@ pub fn get_prismatic_joint_force(world: &World, base: &JointSim) -> Vec3 {
 
     // impulse in joint space
     let impulse = Vec3 {
-        x: joint.perp_impulse.x,
-        y: joint.perp_impulse.y,
-        z: joint.motor_impulse + joint.lower_impulse + joint.upper_impulse + joint.spring_impulse,
+        x: joint.motor_impulse + joint.lower_impulse - joint.upper_impulse + joint.spring_impulse,
+        y: joint.perp_impulse.x,
+        z: joint.perp_impulse.y,
     };
 
     // convert impulse to force
@@ -297,13 +297,7 @@ pub fn get_prismatic_joint_force(world: &World, base: &JointSim) -> Vec3 {
 
 /// (b3GetPrismaticJointTorque)
 pub fn get_prismatic_joint_torque(world: &World, base: &JointSim) -> Vec3 {
-    let transform_a = get_body_transform(world, base.body_id_a);
-    let joint = base.prismatic();
-
-    let mut torque = mul_sv(world.inv_h, joint.angular_impulse);
-    torque = rotate_vector(base.local_frame_a.q, torque);
-    torque = rotate_vector(transform_a.q, torque);
-    torque
+    mul_sv(world.inv_h, base.prismatic().angular_impulse)
 }
 
 /// (b3PreparePrismaticJoint)
@@ -365,6 +359,7 @@ pub fn prepare_prismatic_joint(world: &World, base: &mut JointSim, context: &Ste
     let delta_center = sub_pos(body_sim_b.center, body_sim_a.center);
     let rotation_mass = invert_matrix(inv_inertia_sum);
 
+    let fixed_rotation = base.fixed_rotation;
     let joint = base.prismatic_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -394,6 +389,8 @@ pub fn prepare_prismatic_joint(world: &World, base: &mut JointSim, context: &Ste
         joint.spring_impulse = 0.0;
         joint.lower_impulse = 0.0;
         joint.upper_impulse = 0.0;
+    } else if fixed_rotation {
+        joint.angular_impulse = VEC3_ZERO;
     }
 }
 
@@ -548,7 +545,7 @@ pub fn solve_prismatic_joint(
     let axial_mass = if ka > 0.0 { 1.0 / ka } else { 0.0 };
 
     // Solve spring
-    if joint.enable_spring && !fixed_rotation {
+    if joint.enable_spring {
         // Get the substep relative rotation
         let c = joint_translation - target_translation;
 
@@ -572,7 +569,7 @@ pub fn solve_prismatic_joint(
         w_b = add(w_b, mul_mv(i_b, l_b));
     }
 
-    if joint.enable_motor && !fixed_rotation {
+    if joint.enable_motor {
         let v_rel = sub(sub(add(v_b, cross(w_b, r_b)), v_a), cross(w_a, add(r_a, d)));
         let cdot = dot(v_rel, joint_axis) - joint.motor_speed;
 
@@ -593,7 +590,7 @@ pub fn solve_prismatic_joint(
         w_b = add(w_b, mul_mv(i_b, l_b));
     }
 
-    if joint.enable_limit && !fixed_rotation {
+    if joint.enable_limit {
         let speculative_distance = 0.25 * (joint.upper_translation - joint.lower_translation);
 
         // Lower limit

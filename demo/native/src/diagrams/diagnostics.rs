@@ -7,7 +7,7 @@ use box3d_rust::{
     hull::*,
     manifold::{collide_hulls, LocalManifold, LocalManifoldPoint, Manifold, SatCache},
     math_functions::{self as m, Transform, Vec3 as V},
-    mesh::{create_mesh, Mesh, MeshDef},
+    mesh::{create_mesh, Mesh},
 };
 fn g(p: V) -> Vec3 {
     Vec3::new(p.x, p.y, p.z)
@@ -89,28 +89,18 @@ fn cast(f: &mut Frame) -> usize {
     }
     hit.hit as usize
 }
-fn ghost(f: &mut Frame, name: &str, xf: Transform, r: Quat) -> usize {
+fn ghost(
+    f: &mut Frame,
+    name: &str,
+    xf: Transform,
+    r: Quat,
+    case: &presets::Case,
+    raw: bool,
+) -> usize {
     let sphere = name == "Sphere Ghost Manifold";
     let oracle = name == "Ghost Oracle";
-    let def = MeshDef {
-        vertices: vec![
-            V {
-                x: 0.,
-                y: 0.,
-                z: -2.,
-            },
-            V {
-                x: 0.,
-                y: 0.,
-                z: 2.,
-            },
-            -2. * m::VEC3_AXIS_X,
-            2. * m::VEC3_AXIS_X,
-        ],
-        indices: vec![0, 2, 1, 0, 1, 3],
-        identify_edges: true,
-        ..Default::default()
-    };
+    let def = presets::mesh(case);
+    let half = case.half;
     let data = create_mesh(&def, None).unwrap();
     let mesh = Mesh::with_unit_scale(&data);
     let tris: Vec<_> = def
@@ -119,25 +109,24 @@ fn ghost(f: &mut Frame, name: &str, xf: Transform, r: Quat) -> usize {
         .flat_map(|&i| g(def.vertices[i as usize]).to_array())
         .collect();
     f.solid(Vec3::ZERO, Q, &tris);
-    f.rod(g(def.vertices[0]), g(def.vertices[1]), 0.008);
     let mut ms = [Manifold::default(); 16];
-    let h = make_box_hull(0.5, 0.5, 0.5);
+    let h = make_box_hull(half.x, half.y, half.z);
     let n = if sphere {
-        f.ball(g(xf.p), 0.5);
+        f.ball(g(xf.p), half.x);
         collide_mesh_and_sphere(
             &mut ms,
             &mesh,
             &Sphere {
                 center: m::VEC3_ZERO,
-                radius: 0.5,
+                radius: half.x,
             },
             xf,
-            true,
-            true,
+            case.speculative,
+            !raw,
         )
     } else {
-        f.primitive(g(xf.p), r, Vec3::splat(0.5), 0.);
-        collide_mesh_and_hull(&mut ms, &mesh, &h.base, xf, true, true)
+        f.primitive(g(xf.p), r, half, 0.);
+        collide_mesh_and_hull(&mut ms, &mesh, &h.base, xf, case.speculative, !raw)
     };
     if oracle {
         // Compare the mesh witnesses to a continuous support face spanning the seam.
@@ -175,15 +164,18 @@ fn ghost(f: &mut Frame, name: &str, xf: Transform, r: Quat) -> usize {
     }
     hits
 }
-pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>) -> usize {
+pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>, preset: usize, raw: bool) -> usize {
     if name == "SAT vs GJK" && info.is_empty() {
         benchmark(info);
     }
+    let case = presets::cases(name).get(preset);
     let (p, r) = match name {
         "Hull 2D" => return hull2(f),
         "Encroach Cast" => return cast(f),
-        "Sphere Ghost Manifold" => (0.499 * Vec3::Y, Q),
-        "Hull Ghost Manifold" | "Ghost Oracle" => (Vec3::new(-0.495, 0.49, 0.), Q),
+        "Sphere Ghost Manifold" | "Hull Ghost Manifold" | "Ghost Oracle" => {
+            let c = case.unwrap_or(&presets::cases("Hull Ghost Manifold")[0]);
+            (c.p, c.rotation())
+        }
         "Edge Axis Wedge" => (
             Vec3::new(0., 0.56, 0.),
             Quat::from_rotation_y(0.7) * Quat::from_rotation_z(0.04),
@@ -208,7 +200,14 @@ pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>) -> usize {
         },
     };
     if name.contains("Ghost") {
-        return ghost(f, name, xf, r);
+        return ghost(
+            f,
+            name,
+            xf,
+            r,
+            case.unwrap_or(&presets::cases("Hull Ghost Manifold")[0]),
+            raw,
+        );
     }
     let slab = make_box_hull(2., 0.25, 1.);
     let complex = (name != "Edge Axis Wedge")

@@ -53,6 +53,10 @@ struct Studio {
     grab: MouseGrab,
     steps: u64,
     seed: u32,
+    track: usize,
+    probe: usize,
+    preset: usize,
+    raw_contacts: bool,
     counts: [f32; 7],
     scroll: usize,
     browsing: bool,
@@ -130,6 +134,12 @@ impl Studio {
         SCENES[self.group][self.scene].0
     }
     fn load(&mut self, group: usize, scene: usize) {
+        if group != self.group || scene != self.scene {
+            self.track = 0;
+            self.probe = 0;
+            self.preset = 0;
+            self.raw_contacts = false;
+        }
         self.release();
         self.group = group;
         self.expanded = group;
@@ -141,7 +151,11 @@ impl Studio {
         self.info.clear();
         self.lines.clear();
         self.keys = [false; 5];
-        (SCENES[group][scene].1)();
+        if self.name() == "Scenarios" {
+            regression_variant(Regression::Scenarios, self.track, self.probe);
+        } else {
+            (SCENES[group][scene].1)();
+        }
         self.refresh();
         self.home = Camera::fit(&self.frame.poses, self.name());
         if let Some(at) = self.focus_position() {
@@ -199,6 +213,24 @@ impl Studio {
                     window.set_theme(choice);
                 }
                 self.sync_theme();
+            }
+            Action::Preset => {
+                let count = diagrams::presets::cases(self.name()).len();
+                self.preset = (self.preset + 1) % count;
+                self.load(self.group, self.scene);
+            }
+            Action::RawContacts => {
+                self.raw_contacts = !self.raw_contacts;
+                self.refresh();
+                self.frame.dirty = true;
+            }
+            Action::Track => {
+                self.track = (self.track + 1) % TRACKS.len();
+                self.load(self.group, self.scene);
+            }
+            Action::Probe => {
+                self.probe = (self.probe + 1) % PROBES.len();
+                self.load(self.group, self.scene);
             }
             Action::Groups => {
                 self.browsing = !self.browsing;

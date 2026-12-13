@@ -1,6 +1,7 @@
 //! Geometry-only demos use the packed data returned by the same Rust
 //! queries as the browser samples. Draw witnesses and normals in world space.
 pub(super) mod diagnostics;
+pub(super) mod presets;
 use super::*;
 use glam::Quat;
 use world::Frame;
@@ -78,7 +79,9 @@ impl Studio {
         f.triangles.clear();
         let mut hits = 0;
         match group {
-            _ if diagnostics::handles(name) => hits = diagnostics::draw(f, name, &mut self.info),
+            _ if diagnostics::handles(name) => {
+                hits = diagnostics::draw(f, name, &mut self.info, self.preset, self.raw_contacts)
+            }
             "Manifold" => {
                 if self.info.is_empty() {
                     self.info = manifold_reset(self.scene as i32);

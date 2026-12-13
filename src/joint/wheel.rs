@@ -72,6 +72,7 @@ pub fn prepare_wheel_joint(world: &World, base: &mut JointSim, context: &StepCon
     );
     let delta_center = sub_pos(body_sim_b.center, body_sim_a.center);
 
+    let fixed_rotation = base.fixed_rotation;
     let joint = base.wheel_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -151,9 +152,79 @@ pub fn prepare_wheel_joint(world: &World, base: &mut JointSim, context: &StepCon
         joint.steering_spring_impulse = 0.0;
         joint.lower_steering_impulse = 0.0;
         joint.upper_steering_impulse = 0.0;
+    } else if fixed_rotation {
+        joint.angular_impulse = VEC2_ZERO;
+        joint.spin_impulse = 0.;
+        joint.steering_spring_impulse = 0.;
+        joint.lower_steering_impulse = 0.;
+        joint.upper_steering_impulse = 0.;
     }
 }
 
+pub(super) fn angular_impulse(
+    joint: &super::WheelJoint,
+    quat_a: crate::math_functions::Quat,
+    quat_b: crate::math_functions::Quat,
+) -> crate::math_functions::Vec3 {
+    let matrix_a = make_matrix_from_quat(quat_a);
+    let matrix_b = make_matrix_from_quat(quat_b);
+    let angular_impulse;
+
+    let spin_axis = matrix_b.cz;
+
+    if joint.enable_steering {
+        // Twist constraint around x-axis
+        let cs = dot(matrix_b.cz, matrix_a.cz);
+        let ss = -dot(matrix_b.cz, matrix_a.cy);
+        let mut den = cs * cs + ss * ss;
+        den = if den > 0.0 { 1.0 / den } else { 0.0 };
+        let steering_axis = mul_sv(
+            den,
+            cross(
+                matrix_b.cz,
+                sub(mul_sv(-cs, matrix_a.cy), mul_sv(ss, matrix_a.cz)),
+            ),
+        );
+
+        let perp_axis = cross(spin_axis, matrix_a.cx);
+        let steering_impulse = joint.steering_spring_impulse + joint.lower_steering_impulse
+            - joint.upper_steering_impulse;
+        angular_impulse = blend3(
+            joint.angular_impulse.x,
+            perp_axis,
+            joint.spin_impulse,
+            spin_axis,
+            steering_impulse,
+            steering_axis,
+        );
+    } else {
+        let rel_q = inv_mul_quat(quat_a, quat_b);
+        let perp_axis_x = mul_sv(
+            0.5,
+            rotate_vector(
+                quat_a,
+                add(mul_sv(rel_q.s, VEC3_AXIS_X), cross(rel_q.v, VEC3_AXIS_X)),
+            ),
+        );
+        let perp_axis_y = mul_sv(
+            0.5,
+            rotate_vector(
+                quat_a,
+                add(mul_sv(rel_q.s, VEC3_AXIS_Y), cross(rel_q.v, VEC3_AXIS_Y)),
+            ),
+        );
+        angular_impulse = blend3(
+            joint.angular_impulse.x,
+            perp_axis_x,
+            joint.angular_impulse.y,
+            perp_axis_y,
+            joint.spin_impulse,
+            spin_axis,
+        );
+    }
+
+    angular_impulse
+}
 /// (b3WarmStartWheelJoint)
 pub fn warm_start_wheel_joint(base: &mut JointSim, states: &mut [BodyState]) {
     debug_assert!(base.type_ == JointType::Wheel);
@@ -195,7 +266,6 @@ pub fn warm_start_wheel_joint(base: &mut JointSim, states: &mut [BodyState]) {
     }
 
     let matrix_a = make_matrix_from_quat(quat_a);
-    let matrix_b = make_matrix_from_quat(quat_b);
 
     let s_ax = cross(add(d, r_a), matrix_a.cx);
     let s_bx = cross(r_b, matrix_a.cx);
@@ -209,8 +279,6 @@ pub fn warm_start_wheel_joint(base: &mut JointSim, states: &mut [BodyState]) {
 
     let linear_impulse_y = joint.linear_impulse.x;
     let linear_impulse_z = joint.linear_impulse.y;
-    let angular_impulse_x = joint.angular_impulse.x;
-    let angular_impulse_y = joint.angular_impulse.y;
 
     let linear_impulse = blend3(
         suspension_impulse,
@@ -236,63 +304,7 @@ pub fn warm_start_wheel_joint(base: &mut JointSim, states: &mut [BodyState]) {
         linear_impulse_z,
         s_bz,
     );
-    let mut angular_impulse = mul_sv(joint.spin_impulse, matrix_a.cz);
-
-    let spin_axis = matrix_b.cz;
-
-    if joint.enable_steering {
-        // Twist constraint around x-axis
-        let cs = dot(matrix_b.cz, matrix_a.cz);
-        let ss = -dot(matrix_b.cz, matrix_a.cy);
-        let mut den = cs * cs + ss * ss;
-        den = if den > 0.0 { 1.0 / den } else { 0.0 };
-        let steering_axis = mul_sv(
-            den,
-            cross(
-                matrix_b.cz,
-                sub(mul_sv(-cs, matrix_a.cy), mul_sv(ss, matrix_a.cz)),
-            ),
-        );
-
-        let perp_axis = cross(spin_axis, matrix_a.cx);
-        let steering_impulse = joint.steering_spring_impulse + joint.lower_steering_impulse
-            - joint.upper_steering_impulse;
-        angular_impulse = blend3(
-            angular_impulse_x,
-            perp_axis,
-            joint.spin_impulse,
-            spin_axis,
-            steering_impulse,
-            steering_axis,
-        );
-    } else {
-        let rel_q = inv_mul_quat(quat_a, quat_b);
-        let perp_axis_x = mul_sv(
-            0.5,
-            rotate_vector(
-                quat_a,
-                add(mul_sv(rel_q.s, VEC3_AXIS_X), cross(rel_q.v, VEC3_AXIS_X)),
-            ),
-        );
-        let perp_axis_y = mul_sv(
-            0.5,
-            rotate_vector(
-                quat_a,
-                add(mul_sv(rel_q.s, VEC3_AXIS_Y), cross(rel_q.v, VEC3_AXIS_Y)),
-            ),
-        );
-        angular_impulse = add(
-            angular_impulse,
-            blend3(
-                angular_impulse_x,
-                perp_axis_x,
-                angular_impulse_y,
-                perp_axis_y,
-                joint.spin_impulse,
-                spin_axis,
-            ),
-        );
-    }
+    let angular_impulse = angular_impulse(joint, quat_a, quat_b);
 
     if state_a.flags & body_flags::DYNAMIC_FLAG != 0 {
         state_a.linear_velocity = mul_sub(state_a.linear_velocity, m_a, linear_impulse);
@@ -435,7 +447,8 @@ pub fn solve_wheel_joint(
 
         {
             // This is a real spring and should be applied even during relax
-            let c = steering_angle - joint.target_steering_angle;
+            let c =
+                crate::math_functions::unwind_angle(steering_angle - joint.target_steering_angle);
             let bias = joint.steering_softness.bias_rate * c;
             let mass_scale = joint.steering_softness.mass_scale;
             let impulse_scale = joint.steering_softness.impulse_scale;

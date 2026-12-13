@@ -732,3 +732,23 @@ fn solve_point_constraint_matches_skew_form() {
     let z = solve_point_constraint(0.0, 0.0, zero, zero, r_a, r_b, rhs);
     assert_eq!(z, Vec3::default());
 }
+
+#[test]
+fn fixed_rotation_preserves_prismatic_motor_translation() {
+    let mut f = create_joint_fixture();
+    crate::body::body_set_fixed_rotation(&mut f.world, f.body_id, true);
+    let mut def = default_prismatic_joint_def();
+    set_common_frames(&mut def.base, &f);
+    def.enable_motor = true;
+    def.motor_speed = 2.0;
+    def.max_motor_force = 1000.0;
+    let id = create_prismatic_joint(&mut f.world, &def);
+    f.world.step(1.0 / 60.0, 1);
+    let force = joint_get_constraint_force(&f.world, id);
+    assert!(
+        force.x > 0.0 && force.y == 0.0 && force.z == 0.0,
+        "{force:?}"
+    );
+    let v = crate::body::body_get_linear_velocity(&f.world, f.body_id);
+    assert!((v.x - def.motor_speed).abs() < 1.0e-5, "{v:?}");
+}

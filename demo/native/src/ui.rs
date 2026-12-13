@@ -3,6 +3,10 @@ use agg_gui::{draw_ctx::DrawCtx, Color, Point, Rect};
 #[derive(Clone, Copy)]
 pub enum Action {
     Theme(Option<Theme>),
+    Preset,
+    RawContacts,
+    Track,
+    Probe,
     Groups,
     Scroll(isize),
     Group(usize),
@@ -386,6 +390,42 @@ impl<'a> Ui<'a> {
             u.label(w - 205., h - 133., 12., p.awake, "\u{f111}  Awake");
             u.label(w - 116., h - 133., 12., p.asleep, "\u{f111}  Sleeping");
         }
+        let presets = super::diagrams::presets::cases(app.name());
+        if let Some(case) = presets.get(app.preset) {
+            u.button(
+                Rect::new(258., 65., 125., 34.),
+                Action::Preset,
+                &format!("Case {} / {}  ›", app.preset + 1, presets.len()),
+                true,
+            );
+            u.label(258., 111., 13., p.text, case.name);
+        }
+        if !presets.is_empty() || app.name() == "Ghost Oracle" {
+            u.button(
+                Rect::new(394., 65., 149., 34.),
+                Action::RawContacts,
+                if app.raw_contacts {
+                    "Raw contacts"
+                } else {
+                    "Filter ghosts"
+                },
+                !app.raw_contacts,
+            );
+        }
+        if app.name() == "Scenarios" {
+            u.button(
+                Rect::new(258., 65., 160., 34.),
+                Action::Track,
+                &format!("Track   {}  ›", super::TRACKS[app.track]),
+                true,
+            );
+            u.button(
+                Rect::new(426., 65., 165., 34.),
+                Action::Probe,
+                &format!("Body   {}  ›", super::PROBES[app.probe]),
+                true,
+            );
+        }
         let action = match app.name() {
             "Bullet vs Stack" | "Stall" => Some("Launch"),
             "Mesh Drop" | "Rough Mesh Drop" if app.family() == super::Family::Sim => {
@@ -413,7 +453,11 @@ impl<'a> Ui<'a> {
                 app.theme == mode,
             );
         }
-        let hints = if matches!(app.name(), "Driving" | "Wagon" | "Raycast Vehicle") {
+        let hints = if matches!(app.name(), "Wagon" | "Raycast Vehicle") {
+            "WASD   Drive       Space   Brake       Drag   Orbit       Scroll   Zoom"
+        } else if app.name() == "Contact" {
+            "WASD   Roll and collect       Drag   Orbit       Scroll   Zoom"
+        } else if app.name() == "Driving" {
             "WASD   Drive       Drag   Orbit       Scroll   Zoom"
         } else if app.controlled() {
             "WASD   Move       Space   Jump       Drag   Orbit       Scroll   Zoom"

@@ -317,9 +317,7 @@ impl DynamicMover {
         body_def.type_ = BodyType::Dynamic;
         body_def.position = def.position;
         body_def.gravity_scale = self.gravity_scale;
-        body_def.motion_locks.angular_x = true;
-        body_def.motion_locks.angular_y = true;
-        body_def.motion_locks.angular_z = true;
+        body_def.fixed_rotation = true;
         body_def.enable_sleep = false;
         body_def.name = String::from("mover");
 

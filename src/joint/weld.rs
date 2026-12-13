@@ -167,6 +167,7 @@ pub fn prepare_weld_joint(world: &World, base: &mut JointSim, context: &StepCont
     let delta_center = sub_pos(body_sim_b.center, body_sim_a.center);
     let angular_mass = invert_matrix(inv_inertia_sum);
 
+    let fixed_rotation = base.fixed_rotation;
     let joint = base.weld_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -192,6 +193,8 @@ pub fn prepare_weld_joint(world: &World, base: &mut JointSim, context: &StepCont
 
     if !context.enable_warm_starting {
         joint.linear_impulse = VEC3_ZERO;
+        joint.angular_impulse = VEC3_ZERO;
+    } else if fixed_rotation {
         joint.angular_impulse = VEC3_ZERO;
     }
 }

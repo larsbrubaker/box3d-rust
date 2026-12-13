@@ -82,8 +82,61 @@ fn remove_non_touching_contact(world: &mut World, set_index: i32, local_index: i
     }
 }
 
+fn update_recycled(contact: &mut super::Contact, a: &BodySim, b: &BodySim) {
+    let matrix_a = make_matrix_from_quat(mul_quat(
+        a.transform.q,
+        conjugate(contact.cached_rotation_a),
+    ));
+    let matrix_b = make_matrix_from_quat(mul_quat(
+        b.transform.q,
+        conjugate(contact.cached_rotation_b),
+    ));
+    let dc = sub_pos(b.center, a.center);
+    for manifold in &mut contact.manifolds {
+        for mp in &mut manifold.points[..manifold.point_count as usize] {
+            let r_a = mul_mv(matrix_a, mp.anchor_a);
+            let r_b = mul_mv(matrix_b, mp.anchor_b);
+            let dp = crate::math_functions::add(dc, sub(r_b, r_a));
+            mp.separation = mp.base_separation + dot(dp, manifold.normal);
+            mp.normal_velocity = 0.0;
+            mp.persisted = true;
+        }
+    }
+}
+
+/// Visit recycled manifolds in solver order, including overflow constraints.
+pub(crate) fn prepare_recycled(world: &mut World, color_index: usize) {
+    let color = &world.constraint_graph.colors[color_index];
+    let resolve = |index: i32| {
+        if is_static_sim_index(index) {
+            &world.solver_sets[STATIC_SET as usize].body_sims[(-index - 2) as usize]
+        } else {
+            &world.solver_sets[AWAKE_SET as usize].body_sims[index as usize]
+        }
+    };
+    for id in color
+        .convex_contacts
+        .iter()
+        .copied()
+        .chain(color.contacts.iter().map(|s| s.contact_id))
+    {
+        let contact = &mut world.contacts[id as usize];
+        if contact.flags & contact_flags::SIM_RECYCLED != 0 {
+            contact.flags &= !contact_flags::SIM_RECYCLED;
+            let a = resolve(contact.encoded_body_sim_a);
+            let b = resolve(contact.encoded_body_sim_b);
+            update_recycled(contact, a, b);
+        }
+    }
+}
+
 /// Per-contact narrow phase. (b3CollideTask — serial over full range)
-fn collide_task(world: &mut World, contact_indices: &[i32], worker_index: i32) {
+fn collide_task(
+    world: &mut World,
+    contact_indices: &[i32],
+    worker_index: i32,
+    defer_recycled: bool,
+) {
     let recycle_distance = world.contact_recycle_distance;
     let speculative = speculative_distance();
     let recycle_distance_non_touching = min_float(recycle_distance, speculative);
@@ -185,29 +238,13 @@ fn collide_task(world: &mut World, contact_indices: &[i32], worker_index: i32) {
                 let arc = modified_cross(abs(qr.v), max_extent);
                 let arc_sq = 4.0 * length_squared(arc);
                 if arc_sq < slack * slack {
-                    let dq_a = mul_quat(transform_a.q, conjugate(contact.cached_rotation_a));
-                    let dq_b = mul_quat(transform_b.q, conjugate(contact.cached_rotation_b));
-                    let matrix_a = make_matrix_from_quat(dq_a);
-                    let matrix_b = make_matrix_from_quat(dq_b);
-                    let dc = sub_pos(sim_b.center, sim_a.center);
-
+                    let contact = &mut world.contacts[contact_index as usize];
                     let manifold_count = contact.manifold_count();
-                    for manifold_index in 0..manifold_count as usize {
-                        let normal =
-                            world.contacts[contact_index as usize].manifolds[manifold_index].normal;
-                        let point_count = world.contacts[contact_index as usize].manifolds
-                            [manifold_index]
-                            .point_count;
-                        for point_index in 0..point_count as usize {
-                            let mp = &mut world.contacts[contact_index as usize].manifolds
-                                [manifold_index]
-                                .points[point_index];
-                            let r_a = mul_mv(matrix_a, mp.anchor_a);
-                            let r_b = mul_mv(matrix_b, mp.anchor_b);
-                            let dp = crate::math_functions::add(dc, sub(r_b, r_a));
-                            mp.separation = mp.base_separation + dot(dp, normal);
-                            mp.normal_velocity = 0.0;
-                            mp.persisted = true;
+                    if manifold_count > 0 {
+                        if defer_recycled && contact.color_index != NULL_INDEX {
+                            contact.flags |= contact_flags::SIM_RECYCLED;
+                        } else {
+                            update_recycled(contact, &sim_a, &sim_b);
                         }
                     }
 
@@ -293,6 +330,10 @@ fn collide_task(world: &mut World, contact_indices: &[i32], worker_index: i32) {
 
 /// Narrow-phase collision. (b3Collide)
 pub fn collide(world: &mut World, dt: f32) {
+    collide_step(world, dt, false);
+}
+
+pub(crate) fn collide_step(world: &mut World, dt: f32, defer_recycled: bool) {
     debug_assert!(world.worker_count > 0);
 
     let mut touching_count = 0;
@@ -331,7 +372,7 @@ pub fn collide(world: &mut World, dt: f32) {
     }
 
     // Serial: one worker covers the full range.
-    collide_task(world, &contact_indices, 0);
+    collide_task(world, &contact_indices, 0, defer_recycled);
 
     let sat_multiplier = if dt > 0.0 { 1 } else { 0 };
     world.sat_call_count = sat_multiplier * world.task_contexts[0].sat_call_count;

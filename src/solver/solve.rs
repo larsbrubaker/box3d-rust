@@ -207,16 +207,15 @@ pub fn solve(world: &mut World, context: &StepContext) {
     };
 
     for color_index in 0..color_count {
-        let convex_ids = world.constraint_graph.colors[color_index]
-            .convex_contacts
-            .clone();
-        let mesh_specs = world.constraint_graph.colors[color_index].contacts.clone();
+        crate::contact::prepare_recycled(world, color_index);
+        let convex_ids = &world.constraint_graph.colors[color_index].convex_contacts;
+        let mesh_specs = &world.constraint_graph.colors[color_index].contacts;
         let contacts = &mut world.contacts;
         let sims = &world.solver_sets[AWAKE_SET as usize].body_sims;
         let states = &world.solver_sets[AWAKE_SET as usize].body_states;
         let wide_restitution = prepare_contacts_convex(
             &mut wide_constraints[color_index],
-            &convex_ids,
+            convex_ids,
             contacts,
             sims,
             states,
@@ -225,7 +224,7 @@ pub fn solve(world: &mut World, context: &StepContext) {
         let lanes = &mesh_lanes[color_index];
         let mesh_restitution = prepare_contacts_mesh_wide(
             &mut mesh_wide_constraints[color_index],
-            &mesh_specs,
+            mesh_specs,
             &lanes.order,
             &lanes.manifold_starts,
             contacts,
@@ -238,15 +237,16 @@ pub fn solve(world: &mut World, context: &StepContext) {
 
     // (b3PrepareContacts_Overflow)
     {
+        crate::contact::prepare_recycled(world, OVERFLOW_INDEX as usize);
         let overflow = &world.constraint_graph.colors[OVERFLOW_INDEX as usize];
         debug_assert!(overflow.convex_contacts.is_empty());
-        let overflow_specs = overflow.contacts.clone();
+        let overflow_specs = &overflow.contacts;
         let contacts = &mut world.contacts;
         let sims = &world.solver_sets[AWAKE_SET as usize].body_sims;
         let states = &world.solver_sets[AWAKE_SET as usize].body_states;
         let overflow_restitution = prepare_mesh_contacts(
             &mut overflow_constraints,
-            &overflow_specs,
+            overflow_specs,
             contacts,
             sims,
             states,

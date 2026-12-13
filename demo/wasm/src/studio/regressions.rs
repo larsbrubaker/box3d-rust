@@ -67,6 +67,9 @@ pub(super) fn block(w: &mut World, bd: &BodyDef, sd: &ShapeDef, [x, y, z]: [f32;
     create_hull_shape(w, b, sd, &make_box_hull(x, y, z).base);
 }
 pub fn regression(scene: Regression) -> u32 {
+    regression_variant(scene, 0, 0)
+}
+pub fn regression_variant(scene: Regression, terrain: usize, probe: usize) -> u32 {
     use Regression::*;
     let mut sim = new_sim();
     if matches!(scene, Contact | Raycast | Wagon) {
@@ -79,9 +82,8 @@ pub fn regression(scene: Regression) -> u32 {
     let mut bd = default_body_def();
     let mut sd = default_shape_def();
     match scene {
-        Circuit | Crest | Diagonal | Fine | Peak | Saddle | Scenarios => {
-            super::ghost::build(w, scene)
-        }
+        Scenarios => super::scenarios::build(w, terrain, probe),
+        Circuit | Crest | Diagonal | Fine | Peak | Saddle => super::ghost::build(w, scene),
         Contact => super::contact::build(w),
         Village => super::village::build(w),
         Raycast | Wagon => super::vehicles::build(w, scene == Wagon),

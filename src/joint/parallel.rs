@@ -89,7 +89,12 @@ pub fn parallel_joint_get_max_torque(world: &World, joint_id: JointId) -> f32 {
 pub fn get_parallel_joint_torque(inv_h: f32, base: &mut JointSim) -> Vec3 {
     let joint = base.parallel_mut();
 
-    let rel_q = inv_mul_quat(joint.quat_a, joint.quat_b);
+    let qb = if dot_quat(joint.quat_a, joint.quat_b) < 0. {
+        negate_quat(joint.quat_b)
+    } else {
+        joint.quat_b
+    };
+    let rel_q = inv_mul_quat(joint.quat_a, qb);
     joint.perp_axis_x = mul_sv(
         0.5,
         rotate_vector(
@@ -155,7 +160,12 @@ pub fn prepare_parallel_joint(world: &World, base: &mut JointSim, context: &Step
 
     let quat_a = mul_quat(body_sim_a.transform.q, local_frame_a_q);
     let quat_b = mul_quat(body_sim_b.transform.q, local_frame_b_q);
-    let rel_q = inv_mul_quat(quat_a, quat_b);
+    let relative_b = if dot_quat(quat_a, quat_b) < 0. {
+        negate_quat(quat_b)
+    } else {
+        quat_b
+    };
+    let rel_q = inv_mul_quat(quat_a, relative_b);
 
     // These are needed for warm starting
     let perp_axis_x = mul_sv(
@@ -173,6 +183,7 @@ pub fn prepare_parallel_joint(world: &World, base: &mut JointSim, context: &Step
         ),
     );
 
+    let fixed_rotation = base.fixed_rotation;
     let joint = base.parallel_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -183,7 +194,7 @@ pub fn prepare_parallel_joint(world: &World, base: &mut JointSim, context: &Step
 
     joint.softness = make_soft(joint.hertz, joint.damping_ratio, context.h);
 
-    if !context.enable_warm_starting {
+    if !context.enable_warm_starting || fixed_rotation || joint.max_torque <= 0. {
         joint.perp_impulse = Vec2 { x: 0.0, y: 0.0 };
     }
 }

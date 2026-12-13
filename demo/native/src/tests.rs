@@ -231,3 +231,55 @@ fn vehicle_suspension_and_throttle() {
         assert!(end.is_finite() && end.y.abs() < 3., "{name} {end:?}");
     }
 }
+
+#[test]
+fn ghost_tracks_and_probes() {
+    let mut app = Studio::default();
+    let group = GROUPS.iter().position(|n| *n == "Ghost").unwrap();
+    let scene = SCENES[group]
+        .iter()
+        .position(|s| s.0 == "Scenarios")
+        .unwrap();
+    app.load(group, scene);
+    for _ in TRACKS {
+        for _ in PROBES {
+            for _ in 0..12 {
+                app.advance();
+            }
+            app.refresh();
+            assert!(app.frame.poses.iter().all(|x| x.is_finite()));
+            app.act(Action::Probe);
+        }
+        app.act(Action::Track);
+    }
+    assert_eq!((app.track, app.probe), (0, 0));
+}
+
+#[test]
+fn all_ghost_manifold_presets_can_switch_filter() {
+    let mut app = Studio::default();
+    let group = GROUPS.iter().position(|n| *n == "Manifold").unwrap();
+    let mut count = 0;
+    for (scene, (name, _, _)) in SCENES[group].iter().enumerate() {
+        let cases = diagrams::presets::cases(name);
+        if cases.is_empty() {
+            continue;
+        }
+        app.load(group, scene);
+        for case in cases {
+            for _ in 0..2 {
+                app.act(Action::RawContacts);
+                assert!(
+                    app.frame.poses.iter().all(|x| x.is_finite()),
+                    "{}",
+                    case.name
+                );
+                assert!(app.frame.poses.len() >= 26);
+            }
+            app.act(Action::Preset);
+            count += 1;
+        }
+        assert_eq!(app.preset, 0);
+    }
+    assert_eq!(count, 22);
+}

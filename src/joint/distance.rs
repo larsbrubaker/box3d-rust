@@ -336,6 +336,19 @@ pub fn prepare_distance_joint(world: &World, base: &mut JointSim, context: &Step
         joint.lower_impulse = 0.0;
         joint.upper_impulse = 0.0;
         joint.motor_impulse = 0.0;
+    } else {
+        let soft =
+            joint.enable_spring && (joint.min_length < joint.max_length || !joint.enable_limit);
+        if soft && joint.hertz <= 0. {
+            joint.impulse = 0.;
+        }
+        if !soft || !joint.enable_limit {
+            joint.lower_impulse = 0.;
+            joint.upper_impulse = 0.;
+        }
+        if !soft || !joint.enable_motor {
+            joint.motor_impulse = 0.;
+        }
     }
 }
 

@@ -267,6 +267,7 @@ pub fn prepare_motor_joint(world: &World, base: &mut JointSim, context: &StepCon
     let delta_center = sub_pos(body_sim_b.center, body_sim_a.center);
     let angular_mass = invert_matrix(inv_inertia_sum);
 
+    let fixed_rotation = base.fixed_rotation;
     let joint = base.motor_mut();
     joint.index_a = index_a;
     joint.index_b = index_b;
@@ -285,6 +286,19 @@ pub fn prepare_motor_joint(world: &World, base: &mut JointSim, context: &StepCon
         joint.angular_velocity_impulse = VEC3_ZERO;
         joint.linear_spring_impulse = VEC3_ZERO;
         joint.angular_spring_impulse = VEC3_ZERO;
+    } else {
+        if joint.max_spring_force <= 0. || joint.linear_hertz <= 0. {
+            joint.linear_spring_impulse = VEC3_ZERO;
+        }
+        if joint.max_velocity_force <= 0. {
+            joint.linear_velocity_impulse = VEC3_ZERO;
+        }
+        if fixed_rotation || joint.max_spring_torque <= 0. || joint.angular_hertz <= 0. {
+            joint.angular_spring_impulse = VEC3_ZERO;
+        }
+        if fixed_rotation || joint.max_velocity_torque <= 0. {
+            joint.angular_velocity_impulse = VEC3_ZERO;
+        }
     }
 }
 
@@ -316,22 +330,21 @@ pub fn warm_start_motor_joint(base: &mut JointSim, states: &mut [BodyState]) {
     let linear_impulse = add(joint.linear_velocity_impulse, joint.linear_spring_impulse);
     let angular_impulse = add(joint.angular_velocity_impulse, joint.angular_spring_impulse);
 
-    state_a.linear_velocity = mul_sub(state_a.linear_velocity, m_a, linear_impulse);
-    state_a.angular_velocity = sub(
-        state_a.angular_velocity,
-        mul_mv(i_a, add(cross(r_a, linear_impulse), angular_impulse)),
-    );
-    state_b.linear_velocity = mul_add(state_b.linear_velocity, m_b, linear_impulse);
-    state_b.angular_velocity = add(
-        state_b.angular_velocity,
-        mul_mv(i_b, add(cross(r_b, linear_impulse), angular_impulse)),
-    );
-
-    // C writes unconditionally (no dynamic-flag guard) on warm start.
-    if joint.index_a != NULL_INDEX {
+    if state_a.flags & body_flags::DYNAMIC_FLAG != 0 {
+        state_a.linear_velocity = mul_sub(state_a.linear_velocity, m_a, linear_impulse);
+        state_a.angular_velocity = sub(
+            state_a.angular_velocity,
+            mul_mv(i_a, add(cross(r_a, linear_impulse), angular_impulse)),
+        );
         states[joint.index_a as usize] = state_a;
     }
-    if joint.index_b != NULL_INDEX {
+    if state_b.flags & body_flags::DYNAMIC_FLAG != 0 {
+        state_b.linear_velocity = mul_add(state_b.linear_velocity, m_b, linear_impulse);
+        state_b.angular_velocity = add(
+            state_b.angular_velocity,
+            mul_mv(i_b, add(cross(r_b, linear_impulse), angular_impulse)),
+        );
+
         states[joint.index_b as usize] = state_b;
     }
 }

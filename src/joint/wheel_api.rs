@@ -189,6 +189,9 @@ pub fn wheel_joint_enable_steering(world: &mut World, joint_id: JointId, flag: b
     let joint = get_joint_sim_check_type(world, joint_id, JointType::Wheel).wheel_mut();
     if joint.enable_steering != flag {
         joint.angular_impulse = Vec2 { x: 0.0, y: 0.0 };
+        joint.steering_spring_impulse = 0.;
+        joint.lower_steering_impulse = 0.;
+        joint.upper_steering_impulse = 0.;
         joint.enable_steering = flag;
     }
 }
@@ -383,15 +386,12 @@ pub fn get_wheel_joint_force(world: &World, base: &JointSim) -> Vec3 {
     let transform_a = get_body_transform(world, base.body_id_a);
     let joint = base.wheel();
 
-    // impulse in joint space (C uses lowerSuspensionLimit here — port exactly)
-    let impulse = Vec3 {
-        x: joint.linear_impulse.x,
-        y: joint.linear_impulse.y,
-        z: joint.lower_suspension_limit
-            + joint.upper_suspension_impulse
-            + joint.suspension_spring_impulse,
-    };
-
+    let impulse = Vec3::new(
+        joint.suspension_spring_impulse + joint.lower_suspension_impulse
+            - joint.upper_suspension_impulse,
+        joint.linear_impulse.x,
+        joint.linear_impulse.y,
+    );
     // convert impulse to force
     let force = mul_sv(world.inv_h, impulse);
     // convert to body space then world space
@@ -401,12 +401,19 @@ pub fn get_wheel_joint_force(world: &World, base: &JointSim) -> Vec3 {
 
 /// (b3GetWheelJointTorque)
 pub fn get_wheel_joint_torque(world: &World, base: &JointSim) -> Vec3 {
-    debug_assert!(base.type_ == JointType::Wheel);
-
-    let body_a = &world.bodies[base.body_id_a as usize];
-    let body_sim_a =
-        &world.solver_sets[body_a.set_index as usize].body_sims[body_a.local_index as usize];
-    let q_a = mul_quat(body_sim_a.transform.q, base.local_frame_a.q);
-    let matrix_a = make_matrix_from_quat(q_a);
-    mul_sv(world.inv_h * base.wheel().spin_impulse, matrix_a.cz)
+    let a = mul_quat(
+        get_body_transform(world, base.body_id_a).q,
+        base.local_frame_a.q,
+    );
+    let mut b = mul_quat(
+        get_body_transform(world, base.body_id_b).q,
+        base.local_frame_b.q,
+    );
+    if crate::math_functions::dot_quat(a, b) < 0. {
+        b = crate::math_functions::negate_quat(b);
+    }
+    mul_sv(
+        world.inv_h,
+        super::wheel::angular_impulse(base.wheel(), a, b),
+    )
 }
