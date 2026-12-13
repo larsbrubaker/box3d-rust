@@ -37,6 +37,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          # Newer LLVM crashes selecting CONVERT_LOW_U in AGG PreviewSwatches with SIMD128.
+          toolchain: 1.97.1
           targets: wasm32-unknown-unknown
 
       - name: Test Studio scenes, interactions and shaders
