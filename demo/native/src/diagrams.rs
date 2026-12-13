@@ -1,6 +1,8 @@
 //! Geometry-only demos use the packed data returned by the same Rust
 //! queries as the browser samples. Draw witnesses and normals in world space.
+pub(super) mod axes;
 pub(super) mod diagnostics;
+pub(super) mod oracle;
 pub(super) mod presets;
 use super::*;
 use glam::Quat;
@@ -79,8 +81,17 @@ impl Studio {
         f.triangles.clear();
         let mut hits = 0;
         match group {
+            _ if name == "Ghost Oracle" => hits = self.oracle.draw(f, self.raw_contacts),
             _ if diagnostics::handles(name) => {
-                hits = diagnostics::draw(f, name, &mut self.info, self.preset, self.raw_contacts)
+                hits = diagnostics::draw(
+                    f,
+                    name,
+                    &mut self.info,
+                    self.preset,
+                    self.raw_contacts,
+                    &mut self.axes,
+                    &mut self.collision,
+                )
             }
             "Manifold" => {
                 if self.info.is_empty() {

@@ -5,7 +5,7 @@ members = [".", "demo/wasm"]
 name = "box3d-rust"
 version = "0.5.0"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.80"
 authors = ["Lars Brubaker <larsbrubaker@matterhackers.com>"]
 description = "Pure Rust port of the Box3D 3D physics engine"
 license = "MIT"
@@ -42,7 +42,10 @@ path = "src/lib.rs"
 # Mirrors BOX3D_DOUBLE_PRECISION: double precision world positions for large worlds.
 double-precision = []
 
-[dependencies]
+scalar = []
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1.11"
 
 [dev-dependencies]
 criterion = "0.5"

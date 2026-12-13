@@ -36,3 +36,6 @@ pub use snapshot::{
     SNAP_FLAG_DOUBLE_PRECISION, SNAP_FLAG_VALIDATION, SNAP_LAYOUT_VERSION, SNAP_MAGIC,
     SNAP_VERSION,
 };
+
+mod upstream;
+pub use upstream::{export_upstream, import_upstream};

@@ -73,7 +73,7 @@ pub fn regression_variant(scene: Regression, terrain: usize, probe: usize) -> u3
     use Regression::*;
     let mut sim = new_sim();
     if matches!(scene, Contact | Raycast | Wagon) {
-        add_ground(&mut sim, 80.);
+        add_ground(&mut sim, if scene == Wagon { 200. } else { 80. });
     }
     if matches!(scene, Spin | Offset | Locked | Huge | Safety) {
         add_ground(&mut sim, if scene == Huge { 400. } else { 20. });

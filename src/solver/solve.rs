@@ -1,4 +1,4 @@
-//! Serial solve driver from solver.c: island split → prepare → sub-step loop (push, relax
+//! Solve driver from solver.c: island split → prepare → sub-step loop (push, relax
 //! with deferred restitution) → store → finalize → joint events → hit events →
 //! broad-phase enlarge → island sleep.
 //!
@@ -15,8 +15,8 @@ use crate::broad_phase::{proxy_id, proxy_type};
 use crate::constants::{GRAPH_COLOR_COUNT, RELAX_ITERATIONS, SOLVER_ITERATIONS};
 use crate::constraint_graph::OVERFLOW_INDEX;
 use crate::contact_solver::wide::{
-    apply_restitution_w, prepare_contacts_convex, prepare_contacts_mesh_wide, push_contacts_w,
-    solve_contacts_w, store_impulses_w, warm_start_contacts_w, WideContactConstraints,
+    apply_restitution_w, prepare_contacts_convex, prepare_contacts_mesh_wide, solve::ContactStage,
+    store_impulses_w, warm_start_contacts_w, WideContactConstraints,
 };
 use crate::contact_solver::{
     apply_restitution, flag_hit_events, prepare_mesh_contacts, push_contacts, solve_contacts,
@@ -42,6 +42,7 @@ fn solve_joints_then_contacts(
     mesh_wide_constraints: &mut [WideContactConstraints],
     context: &StepContext,
     use_bias: bool,
+    stage: &mut ContactStage,
 ) {
     // Overflow first — always the scalar Mesh kernels (C: b3SolveContacts_Overflow)
     {
@@ -90,15 +91,8 @@ fn solve_joints_then_contacts(
         let convex = &mut wide_constraints[color_index];
         let mesh = &mut mesh_wide_constraints[color_index];
         // C graph blocks: joints → wide/convex → mesh (b3_graphContactBlock)
-        if use_bias {
-            // (b3PushContacts_Convex, b3PushContacts_MeshWide)
-            push_contacts_w(convex, states, context);
-            push_contacts_w(mesh, states, context);
-        } else {
-            // (b3SolveContacts_Convex, b3SolveContacts_MeshWide)
-            solve_contacts_w(convex, states, context);
-            solve_contacts_w(mesh, states, context);
-        }
+        stage.run(convex, states, context, use_bias);
+        stage.run(mesh, states, context, use_bias);
     }
 }
 
@@ -180,10 +174,8 @@ pub fn solve(world: &mut World, context: &StepContext) {
     // Prepare contact constraints. Graph colors get wide constraints for the convex contacts
     // and for the mesh contacts, the overflow color gets scalar constraints.
     // (b3PrepareContacts_Convex / b3PrepareContacts_MeshWide / b3PrepareContacts_Overflow)
-    // C dispatches the wide kernels on world->simdWidth (4 or 8). The scalar port only has
-    // the width 4 kernels, and the world width can never be 8 here (b3SetSIMDWidth and
-    // b3World_EnableSSE2Fallback fall back to 4 without AVX2).
-    debug_assert!(world.simd_width == crate::core::SIMD_WIDTH as i32);
+    // SAT can use eight-lane vertex support. Contact blocks retain four
+    // lanes so the solver has the same groups on every platform.
     let simd_shift = 2;
     let color_count = OVERFLOW_INDEX as usize;
     let mut overflow_constraints: Vec<ContactConstraint> = Vec::new();
@@ -255,6 +247,7 @@ pub fn solve(world: &mut World, context: &StepContext) {
         any_restitution = any_restitution || overflow_restitution;
     }
 
+    let mut stage = ContactStage::new(world.worker_count);
     // Sub-step loop
     let sub_step_count = context.sub_step_count;
     for _sub_step_index in 0..sub_step_count {
@@ -292,6 +285,7 @@ pub fn solve(world: &mut World, context: &StepContext) {
                 &mut mesh_wide_constraints,
                 context,
                 use_bias,
+                &mut stage,
             );
         }
 
@@ -306,6 +300,7 @@ pub fn solve(world: &mut World, context: &StepContext) {
                 &mut mesh_wide_constraints,
                 context,
                 use_bias,
+                &mut stage,
             );
         }
     }

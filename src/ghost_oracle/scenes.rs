@@ -13,7 +13,8 @@ use crate::math_functions::{
     abs_float, compute_cos_sin, cross, dot, sub, Vec3, PI, VEC3_AXIS_Y, VEC3_AXIS_Z, VEC3_ZERO,
 };
 use crate::mesh::{create_mesh, MeshData, MeshDef};
-use crate::test_support::ghost_collisions::{GHOST_RAIL_HEIGHT, GHOST_RAIL_THICKNESS};
+const GHOST_RAIL_HEIGHT: f32 = 0.35;
+const GHOST_RAIL_THICKNESS: f32 = 0.08;
 
 /// The wave scene is the largest, 169 vertices and 288 triangles. (ORACLE_MAX_VERTICES)
 const ORACLE_MAX_VERTICES: usize = 256;
@@ -228,7 +229,7 @@ fn build_rail(builder: &mut OracleBuilder) {
 }
 
 /// (CreateOracleMesh)
-pub(crate) fn create_oracle_mesh(scene: OracleScene) -> Option<MeshData> {
+pub fn create_oracle_mesh(scene: OracleScene) -> Option<MeshData> {
     let mut builder = OracleBuilder {
         vertices: Vec::with_capacity(ORACLE_MAX_VERTICES),
         indices: Vec::with_capacity(ORACLE_MAX_INDICES),

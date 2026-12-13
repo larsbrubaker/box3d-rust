@@ -92,10 +92,7 @@ const MESH_MIX_HASH: u32 = 0xDFA2_28FF;
 #[cfg(not(feature = "double-precision"))]
 const MESH_MIX_HASH: u32 = 0xA69A_877C;
 
-// C loops each scenario over several worker counts to prove every schedule reproduces the
-// first run (EnsureRepeatable). The serial port ignores the worker count, so extra runs would
-// be identical work; exactly two runs per scenario keep the useful part of the check (run 2
-// in a fresh world must match run 1, which catches state leaking between worlds).
+// Compare a serial world and a four-worker world against the same C trace.
 const REPEAT_RUNS: i32 = 2;
 
 // The goldens above pin exact values for the default four point manifold. A build that
@@ -158,9 +155,10 @@ fn ensure_ragdoll_golden(data: &FallingRagdollData, label: &str) {
     }
 }
 
-/// Serial equivalent of C `SingleMultithreadingTest`. `run` only labels the output.
+/// C `SingleMultithreadingTest`.
 fn single_multithreading_test(run: i32, reference: &mut DeterminismResult) {
     let mut world = World::new(&default_world_def());
+    crate::world::world_set_worker_count(&mut world, if run == 1 { 1 } else { 4 });
     let mut data = create_falling_ragdolls(&mut world);
 
     let time_step = 1.0 / 60.0;
@@ -215,9 +213,10 @@ fn cross_platform_test() {
     destroy_falling_ragdolls(&mut data);
 }
 
-/// Serial equivalent of C `SingleWavePileTest`.
+/// C `SingleWavePileTest`.
 fn single_wave_pile_test(run: i32, reference: &mut DeterminismResult) {
     let mut world = World::new(&default_world_def());
+    crate::world::world_set_worker_count(&mut world, if run == 1 { 1 } else { 4 });
     let mut data = create_wave_pile(&mut world);
 
     let time_step = 1.0 / 60.0;
@@ -270,9 +269,10 @@ fn wave_pile_test() {
     }
 }
 
-/// Serial equivalent of C `SingleQuerySpawnTest`.
+/// C `SingleQuerySpawnTest`.
 fn single_query_spawn_test(run: i32, reference: &mut DeterminismResult) {
     let mut world = World::new(&default_world_def());
+    crate::world::world_set_worker_count(&mut world, if run == 1 { 1 } else { 4 });
     let mut data = create_query_spawn(&mut world);
 
     let time_step = 1.0 / 60.0;
@@ -350,9 +350,10 @@ fn query_spawn_test() {
     }
 }
 
-/// Serial equivalent of C `SingleMeshDropTest`.
+/// C `SingleMeshDropTest`.
 fn single_mesh_drop_test(run: i32, reference: &mut DeterminismResult) {
     let mut world = World::new(&default_world_def());
+    crate::world::world_set_worker_count(&mut world, if run == 1 { 1 } else { 4 });
     let mut data = create_mesh_drop(&mut world, POS_ZERO);
 
     let time_step = 1.0 / 60.0;
@@ -738,14 +739,12 @@ fn run_scene_at_width(scene: SceneFcn, width: i32, result: &mut DeterminismResul
 
 /// Width 4 and the native width must produce bitwise identical simulations. (SIMDWidthTest)
 ///
-/// C skips this when the native width is 4, which is always the case for the scalar port. The
-/// port still runs both passes: they then check run to run agreement and that forcing a width
-/// through `set_simd_width` leaves the simulation untouched.
+/// Also run on four-lane machines to test resetting the width override.
 #[test]
 fn simd_width_test() {
     set_simd_width(0);
     let native_width = get_simd_width();
-    assert_eq!(native_width, 4, "the scalar port has no width 8 kernels");
+    assert_eq!(native_width, crate::simd_scalar::detect_simd_width());
 
     let scenes: [SceneFcn; 6] = [
         ragdoll_scene,

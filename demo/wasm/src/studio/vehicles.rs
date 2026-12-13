@@ -1,8 +1,7 @@
 //! Raycast Vehicle and Wagon. Adapted from sample_issues.cpp and shared/wagon.c (MIT).
 use super::regressions::{block, pos};
 use box3d_rust::{
-    body::*, distance::make_proxy, hull::make_transformed_box_hull, id::*, joint::*,
-    math_functions::*, shape::*, types::*, world::*,
+    body::*, distance::make_proxy, id::*, joint::*, math_functions::*, shape::*, types::*, world::*,
 };
 use std::{
     cell::RefCell,
@@ -22,25 +21,23 @@ struct Vehicle {
     wheels: Vec<Wheel>,
     wagon: bool,
     steer: f32,
+    draft: Option<super::wagon::Draft>,
 }
 thread_local! {static VEHICLE:RefCell<Option<Vehicle>>=const{RefCell::new(None)};}
 pub fn build(w: &mut World, wagon: bool) {
     let mut bd = default_body_def();
     let mut sd = default_shape_def();
-    for (x, y, angle, size) in [
-        (16., 0.45, 0.16, 6.),
-        (25., 0.46, 0., 3.),
-        (34., 0.45, -0.16, 6.),
-    ] {
-        bd.position = pos(x, y, 0.);
-        bd.rotation = make_quat_from_axis_angle(VEC3_AXIS_Z, angle);
-        block(w, &bd, &sd, [size, 0.5, 4.]);
-    }
     if wagon {
-        for i in 0..14 {
-            bd.position = pos(-7. + i as f32 * 1.3, 0., -8.);
-            bd.rotation = QUAT_IDENTITY;
-            block(w, &bd, &sd, [0.25, 0.08 + 0.02 * (i % 4) as f32, 3.]);
+        super::wagon_course::build(w);
+    } else {
+        for (x, y, angle, size) in [
+            (16., 0.45, 0.16, 6.),
+            (25., 0.46, 0., 3.),
+            (34., 0.45, -0.16, 6.),
+        ] {
+            bd.position = pos(x, y, 0.);
+            bd.rotation = make_quat_from_axis_angle(VEC3_AXIS_Z, angle);
+            block(w, &bd, &sd, [size, 0.5, 4.]);
         }
     }
     bd.type_ = BodyType::Dynamic;
@@ -51,34 +48,8 @@ pub fn build(w: &mut World, wagon: bool) {
     bd.position.z = 0.;
     let body = create_body(w, &bd);
     sd.filter.category_bits = 2;
-    if wagon {
-        sd.density = 700. / (2.85 * 1.18 * 1.6);
-        create_hull_shape(
-            w,
-            body,
-            &sd,
-            &make_transformed_box_hull(
-                1.425,
-                0.59,
-                0.8,
-                Transform::new(Vec3::new(-0.175, 1.16, 0.), QUAT_IDENTITY),
-            )
-            .base,
-        );
-        sd.density = 100. / (1.75 * 0.55 * 0.65);
-        create_hull_shape(
-            w,
-            body,
-            &sd,
-            &make_transformed_box_hull(
-                0.875,
-                0.275,
-                0.325,
-                Transform::new(Vec3::new(2.125, 1.475, 0.), QUAT_IDENTITY),
-            )
-            .base,
-        );
-    } else {
+    let draft = wagon.then(|| super::wagon::create(w, body));
+    if !wagon {
         sd.density = 130.;
         create_hull_shape(
             w,
@@ -98,7 +69,7 @@ pub fn build(w: &mut World, wagon: bool) {
                 0.55
             };
             let mount = if wagon {
-                Vec3::new(sign * 1.1, radius + 0.2, 0.725 * side)
+                Vec3::new(sign, radius + 0.2, 0.725 * side)
             } else {
                 Vec3::new(sign * 1.65, -0.3, 0.9 * side)
             };
@@ -119,6 +90,7 @@ pub fn build(w: &mut World, wagon: bool) {
             wheels,
             wagon,
             steer: 0.,
+            draft,
         }))
     });
 }
@@ -174,25 +146,28 @@ pub fn drive_vehicle(w: &mut World, steer: f32, throttle: f32, brake: bool) {
         let mut filter = default_query_filter();
         filter.mask_bits &= !2;
         let max_steer = if v.wagon {
-            (3.43 * 2.2 / (speed * speed + 0.01)).atan().min(0.7)
+            (0.7 * length(w.gravity) / (speed * speed).max(1e-6))
+                .atan()
+                .min(PI / 4.)
         } else {
             0.15 * std::f32::consts::PI
         };
-        v.steer += (-steer * max_steer - v.steer).clamp(-0.025, 0.025);
+        let rate = if v.wagon { PI / 360. } else { 0.025 };
+        v.steer += (-steer * max_steer - v.steer).clamp(-rate, rate);
+        let brake = v.draft.as_mut().map_or(brake, |d| d.input(throttle, brake));
+        let mut normals = VEC3_ZERO;
         let acceleration = if brake {
             (-speed * 60.).clamp(-8., 8.)
         } else {
             5. * throttle
         };
-        if v.wagon && throttle != 0. && !brake {
-            let heading = rotate_vector(make_quat_from_axis_angle(up, v.steer), forward);
-            let draft = ((if throttle > 0. { 7. } else { -1. }) - speed) * 5.;
-            let hitch = transform_world_point(t, Vec3::new(1.1, 0.8, 0.));
-            body_apply_force(w, b, mass * draft.clamp(-1.5, 2.) * heading, hitch, true);
-        }
         for wheel in &mut v.wheels {
             let angle = if wheel.mount.x > 0. { v.steer } else { 0. };
             wheel.heading = make_quat_from_axis_angle(VEC3_AXIS_Y, angle);
+            if v.wagon && wheel.mount.x > 0. {
+                wheel.mount = Vec3::new(1., 0.65, 0.)
+                    + rotate_vector(wheel.heading, 0.725 * wheel.mount.z.signum() * VEC3_AXIS_Z);
+            }
             let mount = transform_world_point(t, wheel.mount);
             if v.wagon {
                 let mut hit = None;
@@ -225,6 +200,7 @@ pub fn drive_vehicle(w: &mut World, steer: f32, throttle: f32, brake: bool) {
                     wheel.joint = NULL_JOINT_ID;
                 }
                 if let Some((support, p, n)) = hit {
+                    normals = normals + n;
                     let frame = Transform::new(
                         wheel.mount,
                         mul_quat(
@@ -260,9 +236,13 @@ pub fn drive_vehicle(w: &mut World, steer: f32, throttle: f32, brake: bool) {
                     tire_joint_set_brake_force(
                         w,
                         wheel.joint,
-                        if brake { share * 4.9 } else { 0. },
+                        if brake && wheel.mount.x < 0. {
+                            mass * 0.5 * length(w.gravity)
+                        } else {
+                            0.
+                        },
                     );
-                    if !brake {
+                    if !brake || wheel.mount.x > 0. {
                         wheel.spin -= speed / (60. * wheel.radius);
                     }
                 }
@@ -293,5 +273,17 @@ pub fn drive_vehicle(w: &mut World, steer: f32, throttle: f32, brake: bool) {
                 body_apply_force(w, b, load * hit.normal + friction, hit.point, true);
             }
         }
+        if let Some(d) = &mut v.draft {
+            d.update(w, b, v.steer, normals);
+        }
     });
+}
+pub fn wagon_gait() -> &'static str {
+    VEHICLE.with(|cell| {
+        ["Back", "Halt", "Walk", "Trot", "Canter", "Gallop"][cell
+            .borrow()
+            .as_ref()
+            .and_then(|v| v.draft.as_ref())
+            .map_or(1, |d| d.gait)]
+    })
 }

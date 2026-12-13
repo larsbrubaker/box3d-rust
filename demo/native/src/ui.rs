@@ -3,6 +3,9 @@ use agg_gui::{draw_ctx::DrawCtx, Color, Point, Rect};
 #[derive(Clone, Copy)]
 pub enum Action {
     Theme(Option<Theme>),
+    Oracle(super::diagrams::oracle::Command),
+    Axes(super::diagrams::axes::Command),
+    Adjust(super::diagrams::diagnostics::Param, i32),
     Preset,
     RawContacts,
     Track,
@@ -109,6 +112,108 @@ impl<'a> Ui<'a> {
             if active { p.bar } else { p.text },
             s,
         );
+    }
+    fn stepper(&mut self, x: f64, y: f64, label: &str, op: super::diagrams::diagnostics::Param) {
+        self.panel(Rect::new(x, y, 180., 32.), 6., self.palette.panel);
+        self.button(
+            Rect::new(x, y, 30., 32.),
+            Action::Adjust(op, -1),
+            "-",
+            false,
+        );
+        self.label(x + 37., y + 16., 12., self.palette.text, label);
+        self.button(
+            Rect::new(x + 150., y, 30., 32.),
+            Action::Adjust(op, 1),
+            "+",
+            false,
+        );
+    }
+    fn collision(&mut self, app: &Studio, view: Rect) {
+        use super::diagrams::diagnostics::Param::*;
+        let c = &app.collision;
+        if app.name() == "Hull 2D" {
+            if c.labels {
+                let vp = app.camera.vp((view.width / view.height) as f32);
+                for (i, pose) in app
+                    .frame
+                    .poses
+                    .chunks_exact(13)
+                    .take(c.points() as usize)
+                    .enumerate()
+                {
+                    let ndc = vp.project_point3(glam::Vec3::from_slice(pose));
+                    if ndc.x.abs() < 1. && ndc.y.abs() < 1. && (0.0..=1.0).contains(&ndc.z) {
+                        self.label(
+                            view.x + (ndc.x as f64 + 1.) * view.width / 2. + 5.,
+                            view.y + (ndc.y as f64 + 1.) * view.height / 2. + 7.,
+                            11.,
+                            self.palette.text,
+                            &i.to_string(),
+                        );
+                    }
+                }
+            }
+            self.button(
+                Rect::new(258., 65., 114., 32.),
+                Action::Adjust(Source, 1),
+                ["Random ›", "Circle ›", "Grid ›", "Sliver ›"][c.source],
+                true,
+            );
+            if c.source < 2 {
+                self.stepper(380., 65., &format!("Points  {}", c.count), Count);
+            }
+            if c.source == 0 {
+                self.button(
+                    Rect::new(568., 65., 112., 32.),
+                    Action::Adjust(Seed, 1),
+                    "Regenerate",
+                    false,
+                );
+            }
+            self.stepper(258., 105., &format!("Target  {}", c.target), Target);
+            for (i, (title, op, on)) in [
+                ("Collinear", Collinear, c.flags & 1 != 0),
+                ("Exact merge", Exact, c.flags & 2 != 0),
+                ("Labels", Labels, c.labels),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                self.button(
+                    Rect::new(446. + 115. * i as f64, 105., 109., 32.),
+                    Action::Adjust(op, 1),
+                    title,
+                    on,
+                );
+            }
+        } else {
+            self.button(
+                Rect::new(258., 65., 180., 32.),
+                Action::Adjust(Encroach, 1),
+                "Can encroach",
+                c.encroach,
+            );
+            self.stepper(
+                446.,
+                65.,
+                &format!("Gap  {:.1} mm", c.gap as f32 * 0.1),
+                Gap,
+            );
+            self.stepper(
+                258.,
+                105.,
+                &format!("Angle  {:.1}°", c.angle as f32 * 0.1),
+                Angle,
+            );
+            self.stepper(
+                446.,
+                105.,
+                &format!("Distance  {:.1}", c.distance as f32 * 0.1),
+                Distance,
+            );
+        }
+        self.label(258., 154., 13., self.palette.text, &c.status);
     }
     fn axes(&mut self, app: &Studio, x: f64, y: f64) {
         let view = app.camera.view();
@@ -390,6 +495,56 @@ impl<'a> Ui<'a> {
             u.label(w - 205., h - 133., 12., p.awake, "\u{f111}  Awake");
             u.label(w - 116., h - 133., 12., p.asleep, "\u{f111}  Sleeping");
         }
+        if matches!(app.name(), "Hull Culling" | "Edge Axis Wedge") {
+            use super::diagrams::axes::Command::*;
+            let a = &app.axes;
+            let wedge = app.name() == "Edge Axis Wedge";
+            let shape = if wedge {
+                ["Slab", "Tetrahedron", "Complex"][a.shape]
+            } else {
+                ["Complex", "Cylinder"][a.shape]
+            };
+            u.button(
+                Rect::new(258., 65., 122., 32.),
+                Action::Axes(Hull),
+                shape,
+                true,
+            );
+            if wedge {
+                u.button(
+                    Rect::new(388., 65., 137., 32.),
+                    Action::Axes(Find),
+                    "Find example",
+                    false,
+                );
+            } else {
+                u.button(
+                    Rect::new(388., 65., 153., 32.),
+                    Action::Axes(Bound),
+                    ["No bound", "Sphere bound", "Support bound", "Both bounds"][a.bound],
+                    true,
+                );
+                for (i, (cmd, title, on)) in [
+                    (Normals, "Normals", a.normals),
+                    (Culled, "Culled", a.culled),
+                    (Spheres, "Spheres", a.spheres),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    u.button(
+                        Rect::new(258. + 100. * i as f64, 104., 94., 30.),
+                        Action::Axes(cmd),
+                        title,
+                        on,
+                    );
+                }
+            }
+            u.label(258., if wedge { 112. } else { 149. }, 13., p.text, &a.text);
+        }
+        if matches!(app.name(), "Hull 2D" | "Encroach Cast") {
+            u.collision(app, view);
+        }
         let presets = super::diagrams::presets::cases(app.name());
         if let Some(case) = presets.get(app.preset) {
             u.button(
@@ -399,6 +554,34 @@ impl<'a> Ui<'a> {
                 true,
             );
             u.label(258., 111., 13., p.text, case.name);
+        }
+        if app.name() == "Ghost Oracle" {
+            use super::diagrams::oracle::Command::*;
+            let o = &app.oracle;
+            u.button(
+                Rect::new(258., 65., 125., 34.),
+                Action::Oracle(Scene),
+                &format!("{}  ›", o.name()),
+                true,
+            );
+            for (i, (op, title)) in [
+                (Back, "‹ Pose"),
+                (Next, "Pose ›"),
+                (Scan, "Scan 500"),
+                (Ghost, "Find ghost"),
+                (Miss, "Find miss"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                u.button(
+                    Rect::new(258. + 102. * i as f64, 106., 96., 32.),
+                    Action::Oracle(op),
+                    title,
+                    false,
+                );
+            }
+            u.label(258., 153., 13., p.text, &o.status());
         }
         if !presets.is_empty() || app.name() == "Ghost Oracle" {
             u.button(
@@ -453,7 +636,16 @@ impl<'a> Ui<'a> {
                 app.theme == mode,
             );
         }
-        let hints = if matches!(app.name(), "Wagon" | "Raycast Vehicle") {
+        let hints = if app.name() == "Wagon" {
+            u.label(
+                258.,
+                76.,
+                15.,
+                p.text,
+                &format!("Gait   {}", super::wagon_gait()),
+            );
+            "W / S   Change gait       A / D   Steer       Space   Halt       Scroll   Zoom"
+        } else if app.name() == "Raycast Vehicle" {
             "WASD   Drive       Space   Brake       Drag   Orbit       Scroll   Zoom"
         } else if app.name() == "Contact" {
             "WASD   Roll and collect       Drag   Orbit       Scroll   Zoom"
@@ -463,6 +655,8 @@ impl<'a> Ui<'a> {
             "WASD   Move       Space   Jump       Drag   Orbit       Scroll   Zoom"
         } else if matches!(app.name(), "CapsulePlane" | "MoverOverlap") {
             "Ctrl + drag   Move capsule       Drag   Orbit       Scroll   Zoom"
+        } else if matches!(app.name(), "Ghost Oracle" | "Hull 2D" | "Encroach Cast") {
+            "Drag   Orbit       Right drag   Pan       Scroll   Zoom"
         } else if app.inspectable() {
             "Ctrl + drag   Move B       Shift + drag   Rotate B       Drag   Orbit       Scroll   Zoom"
         } else {

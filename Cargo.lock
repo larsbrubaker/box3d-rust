@@ -34,6 +34,7 @@ name = "box3d-rust"
 version = "0.5.0"
 dependencies = [
  "criterion",
+ "rayon",
 ]
 
 [[package]]

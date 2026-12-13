@@ -13,6 +13,10 @@ use crate::body::{
 use crate::constants::linear_slop;
 use crate::contact::collide_mesh_and_hull;
 use crate::geometry::{Capsule, Sphere};
+use crate::ghost_oracle::{
+    create_oracle_mesh, scan_ghost_oracle, ORACLE_SCAN_POSES, ORACLE_SCENES, ORACLE_SCENE_COUNT,
+    ORACLE_SCENE_NAMES,
+};
 use crate::hull::make_box_hull;
 use crate::id::BodyId;
 use crate::manifold::Manifold;
@@ -28,10 +32,6 @@ use crate::shape::{
 use crate::test_support::ghost_collisions::{
     create_ghost_collisions, get_default_ghost_settings, update_ghost_collisions, GhostBody,
     GhostScene,
-};
-use crate::test_support::ghost_oracle::{
-    create_oracle_mesh, scan_ghost_oracle, ORACLE_SCAN_POSES, ORACLE_SCENES, ORACLE_SCENE_COUNT,
-    ORACLE_SCENE_NAMES,
 };
 use crate::types::{default_body_def, default_shape_def, default_world_def, BodyType};
 use crate::world::World;

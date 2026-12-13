@@ -23,8 +23,8 @@
 //!   allocates scratch as `Vec`s in the step, so there is no stack field.
 //! - Manifold block allocators become `Vec`-owned manifolds on contacts for now;
 //!   a pooled allocator can return later if profiling warrants it.
-//! - Scheduler/task-system fields are deferred with the single-threaded port;
-//!   `worker_count` is kept and clamped like C.
+//! - Native worlds can use a persistent worker pool for integration. WebAssembly
+//!   uses a single worker.
 //! - Hull database is a content-keyed `Arc` store (verstable map in C).
 //! - Pre-solve and custom-filter callbacks keep the C shape as `Option<fn>` with
 //!   a `u64` context.
@@ -388,9 +388,7 @@ impl World {
     /// Differences from C, all documented in the module header: there is no
     /// global world registry (the returned World is owned; `world_id` stays 0
     /// unless the embedder assigns one), no arena stack / manifold block
-    /// allocator yet, and the serial task path is always used
-    /// (worker_count = 1 with one task context), which is the C fallback when
-    /// no task system is supplied.
+    /// allocator yet. New worlds start with one worker.
     pub fn new(def: &crate::types::WorldDef) -> World {
         use crate::constants::{
             contact_recycle_distance, linear_slop, mesh_rest_offset, speculative_distance,

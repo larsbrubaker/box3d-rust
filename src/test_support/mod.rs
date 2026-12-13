@@ -7,4 +7,3 @@
 //! SPDX-License-Identifier: MIT
 
 pub(crate) mod ghost_collisions;
-pub(crate) mod ghost_oracle;

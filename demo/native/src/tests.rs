@@ -283,3 +283,88 @@ fn all_ghost_manifold_presets_can_switch_filter() {
     }
     assert_eq!(count, 22);
 }
+
+#[test]
+fn zoom_is_reciprocal_and_handles_fractional_notches() {
+    let mut app = Studio::default();
+    app.home.distance = 12.;
+    app.camera = app.home;
+    app.zoom(0.25);
+    app.zoom(0.75);
+    assert!((app.camera.distance - 10.).abs() < 1e-5);
+    app.zoom(-1.);
+    assert!((app.camera.distance - 12.).abs() < 1e-5);
+    app.zoom(1000.);
+    assert_eq!(app.camera.distance, 0.3);
+    app.zoom(-1000.);
+    assert_eq!(app.camera.distance, 96.);
+}
+
+#[test]
+fn interactive_manifold_diagnostics() {
+    use diagrams::axes::Command as Axis;
+    use diagrams::oracle::Command as Oracle;
+    let mut app = Studio::default();
+    let g = GROUPS.iter().position(|n| *n == "Manifold").unwrap();
+    for (s, (name, _, _)) in SCENES[g].iter().enumerate() {
+        match *name {
+            "Ghost Oracle" => {
+                app.load(g, s);
+                for _ in 0..8 {
+                    app.act(Action::Oracle(Oracle::Next));
+                    app.act(Action::RawContacts);
+                    assert!(app.frame.poses.iter().all(|x| x.is_finite()));
+                    app.act(Action::Oracle(Oracle::Scene));
+                }
+                app.act(Action::Oracle(Oracle::Scan));
+                for _ in 0..300 {
+                    app.oracle.progress();
+                    if app.oracle.status().starts_with("500 tested") {
+                        break;
+                    }
+                }
+                assert!(app.oracle.status().starts_with("500 tested"));
+            }
+            "Hull Culling" | "Edge Axis Wedge" => {
+                app.load(g, s);
+                for _ in 0..if *name == "Hull Culling" { 2 } else { 3 } {
+                    if *name == "Hull Culling" {
+                        for _ in 0..4 {
+                            app.act(Action::Axes(Axis::Bound));
+                        }
+                        assert!(app.axes.text.contains("Pairs"));
+                    } else {
+                        app.act(Action::Axes(Axis::Find));
+                        assert!(app.axes.text.contains("margin"), "{}", app.axes.text);
+                    }
+                    assert!(app.frame.poses.iter().all(|x| x.is_finite()));
+                    app.act(Action::Axes(Axis::Hull));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn collision_controls_cover_all_sources_and_cast_limits() {
+    use diagrams::diagnostics::Param::*;
+    let mut app = Studio::default();
+    let group = GROUPS.iter().position(|s| *s == "Collision").unwrap();
+    let select = |name: &str| SCENES[group].iter().position(|s| s.0 == name).unwrap();
+    app.load(group, select("Hull 2D"));
+    for _ in 0..4 {
+        for op in [Exact, Collinear, Exact, Collinear] {
+            app.act(Action::Adjust(op, 1));
+            assert!(app.frame.poses.iter().all(|x| x.is_finite()));
+        }
+        app.act(Action::Adjust(Source, 1));
+    }
+    app.load(group, select("Encroach Cast"));
+    for d in [-500, 500] {
+        for op in [Gap, Angle, Distance, Encroach] {
+            app.act(Action::Adjust(op, d));
+            assert!(app.frame.poses.iter().all(|x| x.is_finite()));
+        }
+    }
+}

@@ -649,3 +649,69 @@ fn pulled_step_matches_blocking_step_and_finishes_on_drop() {
         );
     }
 }
+
+#[test]
+fn parallel_integration_matches_serial() {
+    fn run(count: i32) -> u64 {
+        let mut w = World::new(&default_world_def());
+        world_set_worker_count(&mut w, count);
+        let mut def = default_body_def();
+        def.type_ = BodyType::Dynamic;
+        let h = make_box_hull(0.45, 0.45, 0.45);
+        for i in 0..640 {
+            def.position = Pos {
+                x: (i % 32) as _,
+                y: (i / 32) as _,
+                z: 0.,
+            };
+            def.linear_velocity.y = (i % 3) as f32;
+            def.angular_velocity.z = (i % 5) as f32;
+            let id = create_body(&mut w, &def);
+            create_hull_shape(&mut w, id, &default_shape_def(), &h.base);
+        }
+        for _ in 0..20 {
+            w.step(1. / 60., 4);
+        }
+        crate::recording::hash_world_state(&w)
+    }
+    assert_eq!(run(1), run(4));
+}
+
+#[test]
+fn parallel_contact_blocks_match_serial() {
+    fn run(count: i32) -> u64 {
+        let mut w = World::new(&default_world_def());
+        world_set_worker_count(&mut w, count);
+        let ground = create_body(&mut w, &default_body_def());
+        create_hull_shape(
+            &mut w,
+            ground,
+            &default_shape_def(),
+            &make_box_hull(40., 0.5, 40.).base,
+        );
+        let mut def = default_body_def();
+        def.type_ = BodyType::Dynamic;
+        let h = make_box_hull(0.45, 0.45, 0.45);
+        for i in 0..640 {
+            def.position = Pos {
+                x: (i % 32) as _,
+                y: 0.94,
+                z: (i / 32) as _,
+            };
+            def.linear_velocity.x = 0.01 * (i % 7) as f32;
+            let id = create_body(&mut w, &def);
+            create_hull_shape(&mut w, id, &default_shape_def(), &h.base);
+        }
+        w.step(1. / 60., 4);
+        assert!(w
+            .constraint_graph
+            .colors
+            .iter()
+            .any(|c| c.convex_contacts.len() >= 512));
+        for _ in 0..4 {
+            w.step(1. / 60., 4);
+        }
+        crate::recording::hash_world_state(&w)
+    }
+    assert_eq!(run(1), run(4));
+}

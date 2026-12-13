@@ -1,6 +1,6 @@
 //! Separated-pose oracle for mesh ghost handling.
 //!
-//! Test-support port of `box3d-cpp-reference/shared/ghost_oracle.h` / `ghost_oracle.c`, used
+//! Rust port of `box3d-cpp-reference/shared/ghost_oracle.h` / `ghost_oracle.c`, used
 //! by the `MeshGhostOracle` port in `mesh_tests_ghost.rs`. With the hull clear of the mesh
 //! the union of the triangles is the reference surface, and none of the Voronoi logic under
 //! test is needed to judge a contact against it.
@@ -26,7 +26,7 @@
 
 mod scenes;
 
-pub(crate) use scenes::create_oracle_mesh;
+pub use scenes::create_oracle_mesh;
 
 use crate::constants::{linear_slop, mesh_rest_offset, speculative_distance};
 use crate::contact::collide_mesh_and_hull;
@@ -43,7 +43,7 @@ use crate::mesh::{query_mesh, Mesh, MeshData};
 
 /// (OracleScene)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OracleScene {
+pub enum OracleScene {
     Flat,
     Fan,
     Crest,
@@ -55,10 +55,10 @@ pub(crate) enum OracleScene {
 }
 
 /// (e_oracleSceneCount)
-pub(crate) const ORACLE_SCENE_COUNT: usize = 8;
+pub const ORACLE_SCENE_COUNT: usize = 8;
 
 /// Every scene in order.
-pub(crate) const ORACLE_SCENES: [OracleScene; ORACLE_SCENE_COUNT] = [
+pub const ORACLE_SCENES: [OracleScene; ORACLE_SCENE_COUNT] = [
     OracleScene::Flat,
     OracleScene::Fan,
     OracleScene::Crest,
@@ -70,7 +70,7 @@ pub(crate) const ORACLE_SCENES: [OracleScene; ORACLE_SCENE_COUNT] = [
 ];
 
 /// (g_oracleSceneNames)
-pub(crate) const ORACLE_SCENE_NAMES: [&str; ORACLE_SCENE_COUNT] = [
+pub const ORACLE_SCENE_NAMES: [&str; ORACLE_SCENE_COUNT] = [
     "flat",
     "fan",
     "crest",
@@ -89,7 +89,7 @@ const ORACLE_MAX_POINTS: usize = 128;
 
 /// Poses per scene in the unit test, and in the sample scan so the two report the same counts.
 /// (ORACLE_SCAN_POSES)
-pub(crate) const ORACLE_SCAN_POSES: i32 = 500;
+pub const ORACLE_SCAN_POSES: i32 = 500;
 
 /// (ORACLE_MAX_MANIFOLDS)
 const ORACLE_MAX_MANIFOLDS: usize = 128;
@@ -105,7 +105,7 @@ fn oracle_min_distance() -> f32 {
 
 /// (OracleVerdict)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OracleVerdict {
+pub enum OracleVerdict {
     /// Face normal of a triangle containing the point
     Face,
 
@@ -142,28 +142,29 @@ struct OracleReference {
 
 /// (OraclePoint)
 #[derive(Debug, Clone, Copy)]
-struct OraclePoint {
-    point: Vec3,
-    normal: Vec3,
+pub struct OraclePoint {
+    pub point: Vec3,
+    pub normal: Vec3,
 
     /// Geometric separation, without the mesh rest offset the collider subtracts
-    separation: f32,
-    triangle_index: i32,
-    verdict: OracleVerdict,
+    pub separation: f32,
+    pub triangle_index: i32,
+    pub verdict: OracleVerdict,
 }
 
 /// The collider output judged against the reference. (OracleResult)
-struct OracleResult {
+pub struct OracleResult {
+    pub points: Vec<OraclePoint>,
     /// Ghost manifolds
-    ghost_count: i32,
+    pub ghost_count: i32,
 
     /// The union closest pair has no collided point
-    missed: bool,
+    pub missed: bool,
 }
 
 /// (OracleScan)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct OracleScan {
+pub struct OracleScan {
     /// Separated poses
     pub valid_count: i32,
 
@@ -359,7 +360,7 @@ fn make_oracle_pose(
 ) -> Option<(BoxHull, Transform)> {
     let mut random = OracleRandom {
         state: 0x9E37_79B9u32
-            ^ 2654435761u32.wrapping_mul((index + 1) as u32)
+            ^ 2654435761u32.wrapping_mul(index.wrapping_add(1) as u32)
             ^ 40503u32.wrapping_mul(scene as u32),
     };
     for _ in 0..4 {
@@ -513,6 +514,7 @@ fn judge_collision(
     handle_ghosts: bool,
 ) -> OracleResult {
     let mut result = OracleResult {
+        points: Vec::new(),
         ghost_count: 0,
         missed: false,
     };
@@ -616,15 +618,12 @@ fn judge_collision(
         result.missed = true;
     }
 
+    result.points = points;
     result
 }
 
 /// Poses [0, pose_count) of the scene. (ScanGhostOracle)
-pub(crate) fn scan_ghost_oracle(
-    mesh: &MeshData,
-    scene: OracleScene,
-    pose_count: i32,
-) -> OracleScan {
+pub fn scan_ghost_oracle(mesh: &MeshData, scene: OracleScene, pose_count: i32) -> OracleScan {
     let mut scan = OracleScan {
         first_ghost: -1,
         first_missed: -1,
@@ -676,4 +675,47 @@ pub(crate) fn scan_ghost_oracle(
     }
 
     scan
+}
+
+pub struct OraclePose {
+    pub hull: BoxHull,
+    pub transform: Transform,
+    pub raw: OracleResult,
+    pub handled: OracleResult,
+    pub distance: f32,
+    pub witnesses: Vec<Vec3>,
+    pub closest: [Vec3; 2],
+}
+
+/// Construct one deterministic separated pose and judge both collision paths.
+pub fn evaluate(mesh: &MeshData, scene: OracleScene, index: i32) -> Option<OraclePose> {
+    let mut r = OracleReference {
+        distance: 0.,
+        closest_mesh_point: VEC3_ZERO,
+        closest_hull_point: VEC3_ZERO,
+        pairs: Vec::with_capacity(ORACLE_MAX_TRIANGLES),
+    };
+    let (hull, transform) = make_oracle_pose(&mut r, mesh, scene, index)?;
+    let raw = judge_collision(&r, mesh, &hull.base, transform, false);
+    let handled = judge_collision(&r, mesh, &hull.base, transform, true);
+    let witnesses = r
+        .pairs
+        .iter()
+        .filter(|p| {
+            !r.pairs.iter().any(|other| {
+                other.distance < p.distance - 0.02 * linear_slop()
+                    && triangle_contains(other, p.mesh_point)
+            })
+        })
+        .map(|p| p.mesh_point)
+        .collect();
+    Some(OraclePose {
+        hull,
+        transform,
+        raw,
+        handled,
+        distance: r.distance,
+        witnesses,
+        closest: [r.closest_mesh_point, r.closest_hull_point],
+    })
 }

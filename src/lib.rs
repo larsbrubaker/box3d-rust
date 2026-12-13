@@ -303,6 +303,7 @@ mod recording_tests;
 #[cfg(test)]
 mod recording_replay_tests;
 
+pub mod ghost_oracle;
 #[cfg(test)]
 mod test_support;
 

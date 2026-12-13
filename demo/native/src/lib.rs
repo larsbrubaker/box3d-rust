@@ -57,6 +57,9 @@ struct Studio {
     probe: usize,
     preset: usize,
     raw_contacts: bool,
+    oracle: diagrams::oracle::Inspector,
+    axes: diagrams::axes::Inspector,
+    collision: diagrams::diagnostics::Controls,
     counts: [f32; 7],
     scroll: usize,
     browsing: bool,
@@ -81,6 +84,14 @@ struct Studio {
     buttons: Vec<(Rect, Action)>,
 }
 impl Studio {
+    fn zoom(&mut self, notches: f32) {
+        // Both AGG shells report fractional wheel notches, including trackpads.
+        if notches.is_finite() {
+            self.camera.distance = (self.camera.distance * 1.2_f32.powf(-notches))
+                .clamp(self.home.distance * 0.025, self.home.distance * 8.);
+        }
+    }
+
     fn sync_theme(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         let current = self
@@ -139,6 +150,9 @@ impl Studio {
             self.probe = 0;
             self.preset = 0;
             self.raw_contacts = false;
+            self.oracle = Default::default();
+            self.axes = Default::default();
+            self.collision = Default::default();
         }
         self.release();
         self.group = group;
@@ -156,12 +170,22 @@ impl Studio {
         } else {
             (SCENES[group][scene].1)();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.family().visit(|w, _| {
+            let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+            box3d_rust::world::world_set_worker_count(w, workers as i32);
+        });
         self.refresh();
         self.home = Camera::fit(&self.frame.poses, self.name());
         if let Some(at) = self.focus_position() {
             self.home.center = at + Vec3::Y;
             self.home.distance = if self.name() == "Driving" { 16. } else { 8. };
             self.home.radius = 12.;
+            if self.name() == "Wagon" {
+                self.home.distance = 12.;
+                self.home.yaw = -1.12;
+                self.home.pitch = 0.35;
+            }
         }
         self.camera = self.home;
         self.renderer.borrow_mut().geometry = None;
@@ -176,6 +200,11 @@ impl Studio {
         let delta = (now - last).as_secs_f32();
         if delta > 0. {
             self.fps = self.fps * 0.92 + 0.08 / delta
+        }
+        if self.name() == "Ghost Oracle" && self.oracle.progress() {
+            self.refresh();
+            self.frame.dirty = true;
+            self.renderer.borrow_mut().geometry = None;
         }
         if self.paused {
             return;
@@ -213,6 +242,25 @@ impl Studio {
                     window.set_theme(choice);
                 }
                 self.sync_theme();
+            }
+            Action::Adjust(op, dir) => {
+                self.collision.adjust(op, dir);
+                self.refresh();
+                self.frame.dirty = true;
+                self.renderer.borrow_mut().geometry = None;
+            }
+            Action::Axes(op) => {
+                self.axes
+                    .command(op, self.name() == "Edge Axis Wedge", &mut self.info);
+                self.refresh();
+                self.frame.dirty = true;
+                self.renderer.borrow_mut().geometry = None;
+            }
+            Action::Oracle(op) => {
+                self.oracle.command(op);
+                self.refresh();
+                self.frame.dirty = true;
+                self.renderer.borrow_mut().geometry = None;
             }
             Action::Preset => {
                 let count = diagrams::presets::cases(self.name()).len();
@@ -408,6 +456,10 @@ impl Widget for Studio {
                     .unwrap()
                     .instances(poses, self.debug, self.camera.eye().y);
             render.uniform = self.camera.uniform((r.width / r.height) as f32, self.grid);
+            // Keep obstacles visible ahead of the vehicle even at close zoom.
+            if matches!(self.name(), "Wagon" | "Raycast Vehicle" | "Driving") {
+                render.uniform[8][3] = self.camera.distance.max(46.);
+            }
             render.uniform[9][3] = matches!(self.name(), "Spinner" | "Wedged Sphere") as u8 as f32;
             render.uniform[9][2] = (self.effective == Some(Theme::Light)) as u8 as f32;
             g.push_custom_render(self.renderer.clone(), rect);
@@ -441,8 +493,7 @@ impl Widget for Studio {
                 self.scroll_by(if *delta_y > 0. { -1 } else { 1 })
             }
             Event::MouseWheel { pos, delta_y, .. } if self.viewport().contains(logical(*pos)) => {
-                self.camera.distance = (self.camera.distance * (-*delta_y as f32 * 0.004).exp())
-                    .clamp(self.home.distance * 0.025, self.home.distance * 8.);
+                self.zoom(*delta_y as f32);
             }
             Event::KeyDown {
                 key: Key::Char(c), ..

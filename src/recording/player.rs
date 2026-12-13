@@ -61,11 +61,14 @@ pub struct RecPlayer {
 
 impl RecPlayer {
     /// (b3CreatePlayer)
-    pub fn create(data: &[u8], _worker_count: i32) -> Option<Box<Self>> {
+    pub fn create(data: &[u8], worker_count: i32) -> Option<Box<Self>> {
         let hdr = RecHeader::from_bytes(data)?;
         if hdr.magic != REC_MAGIC {
             eprintln!("b3RecPlayer_Create: bad magic 0x{:08X}", hdr.magic);
             return None;
+        }
+        if hdr.version_major == 8 {
+            return Self::create(&super::import_upstream(data)?, worker_count);
         }
         if hdr.version_major != REC_VERSION_MAJOR {
             eprintln!(
@@ -136,6 +139,7 @@ impl RecPlayer {
             return None;
         }
 
+        crate::world::world_set_worker_count(&mut world, worker_count);
         let mut player = Box::new(Self {
             data: copy,
             header_end,

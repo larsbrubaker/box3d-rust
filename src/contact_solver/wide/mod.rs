@@ -14,7 +14,7 @@
 
 mod prepare;
 mod restitution;
-mod solve;
+pub(crate) mod solve;
 mod store;
 
 pub use prepare::{prepare_contacts_convex, prepare_contacts_mesh_wide};

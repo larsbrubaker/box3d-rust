@@ -172,22 +172,22 @@ fn support_vertex_with_wider_stride() {
 // The scalar build never has AVX2 kernels: b3IsAVX2Available is false, the detected width is
 // 4, and asking for 8 falls back to 4.
 #[test]
-fn simd_width_queries_report_scalar_build() {
-    assert!(!is_avx2_available());
-    assert_eq!(get_simd_width(), 4);
+fn simd_width_queries_report_cpu_support() {
+    let native = if is_avx2_available() { 8 } else { 4 };
+    assert_eq!(get_simd_width(), native);
 
     set_simd_width(8);
-    assert_eq!(get_simd_width(), 4);
+    assert_eq!(get_simd_width(), native);
     set_simd_width(4);
     assert_eq!(get_simd_width(), 4);
     set_simd_width(0);
-    assert_eq!(get_simd_width(), 4);
+    assert_eq!(get_simd_width(), native);
 }
 
 #[test]
 fn world_sse2_fallback_keeps_width_four() {
     let mut world = World::new(&default_world_def());
-    assert_eq!(world.simd_width, 4);
+    assert_eq!(world.simd_width, get_simd_width());
 
     world_enable_sse2_fallback(&mut world, true);
     assert_eq!(world.simd_width, 4);

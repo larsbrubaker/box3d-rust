@@ -176,9 +176,7 @@ fn validate_replay_at_width(rec: &Recording, width: i32) -> bool {
 /// A recording made at the native SIMD width must replay at width 4 and vice versa.
 /// (CrossWidthReplay)
 ///
-/// C skips this when the native width is 4, which is always the case for the scalar port. The
-/// port still records and replays at both requested widths, which then proves that forcing the
-/// width leaves replay validation intact.
+/// Also run on four-lane machines to test resetting the width override.
 #[test]
 fn cross_width_replay() {
     use crate::hull::{create_complex_hull, create_cone, create_cylinder, create_rock};
@@ -186,7 +184,7 @@ fn cross_width_replay() {
 
     crate::simd_scalar::set_simd_width(0);
     let native_width = crate::simd_scalar::get_simd_width();
-    assert_eq!(native_width, 4, "the scalar port has no width 8 kernels");
+    assert_eq!(native_width, crate::simd_scalar::detect_simd_width());
 
     const HULL_COUNT: usize = 6;
     let mut hulls: Vec<HullData> = Vec::with_capacity(HULL_COUNT);

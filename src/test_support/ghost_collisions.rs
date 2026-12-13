@@ -31,12 +31,6 @@ use crate::shape::{
 use crate::types::{default_body_def, default_shape_def, BodyType};
 use crate::world::World;
 
-/// A conveyor side rail along x, the floor is on the -z side. (GHOST_RAIL_HEIGHT)
-pub(crate) const GHOST_RAIL_HEIGHT: f32 = 0.35;
-
-/// (GHOST_RAIL_THICKNESS)
-pub(crate) const GHOST_RAIL_THICKNESS: f32 = 0.08;
-
 /// (GHOST_HALF_LENGTH)
 const GHOST_HALF_LENGTH: f32 = 20.0;
 

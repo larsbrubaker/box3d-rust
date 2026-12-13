@@ -24,9 +24,9 @@ categories. Scroll the list or use Previous and More. The catalog includes all
 211 registered upstream samples and four Studio extras. Some entries
 have fewer controls and diagnostics than the C++ samples.
 
-- Drag to orbit, right-drag to pan and scroll to zoom. Click an axis for an aligned view.
+- Drag to orbit, right-drag to pan and scroll to zoom by 1.2× per notch. Click an axis for an aligned view.
 - Ctrl-drag (or Command-drag) to grab a dynamic body. Shift-click to launch a sphere.
-- WASD drives the car or moves a character. Space jumps in character scenes.
+- WASD drives the car or moves a character. In Wagon, W/S change gait, A/D steer and Space halts. Space jumps in character scenes.
   Ctrl-drag moves shape B in manifold scenes and Shift-drag rotates it.
 - Use Pause or Play for playback. Space also toggles playback outside movement
   scenes. Period advances one frame, R resets and F restores the camera.
@@ -60,9 +60,11 @@ ragdoll and mesh-drop checks use this revision in both precision modes.
 
 Ghost / Scenarios lets you cycle through nine tracks and five body shapes.
 Manifold / Hull Ghost and Sphere Ghost offer 22 cases in total, with a toggle
-for filtered or raw contacts. Ghost Oracle covers the flat seam. Wagon has a simplified
-course and draft controls. The registration audit checks names. It does not
-check all controls, diagnostics, recording compatibility or engine behavior.
+for filtered or raw contacts. Ghost Oracle evaluates all eight terrain meshes
+and includes a 500-pose scan. Hull Culling exposes sphere and support bounds.
+Edge Axis Wedge searches for examples on three hulls. Wagon includes the five
+grades, wave mesh, trees, logs, rocks, crates and curb. The registration audit
+checks names. It cannot verify every sample control or diagnostic.
 
 To list upstream changes and missing or renamed samples without moving the pin,
 run the following from a checkout with the reference submodule initialized.
@@ -99,7 +101,7 @@ suite.
 | Dynamics: body/shape lifecycle, contact lifecycle, constraint graph, solver sets | ✅ | ✅ (test_body + authored world tests) |
 | Dynamics: islands — link, merge, split, sleep/wake | ✅ | ✅ (authored sleep/split tests) |
 | Joints: distance, motor, parallel, prismatic, revolute, spherical, weld, wheel | ✅ | ✅ (test_joint.c) |
-| Solver: serial contact solve, sub-step pipeline, sleeping, CCD/bullets, sensors, hit events | ✅ | ✅ (test_world.c) |
+| Solver: parallel contact solve, sub-step pipeline, sleeping, CCD/bullets, sensors, hit events | ✅ | ✅ (test_world.c) |
 | Narrow phase: mesh/height-field contacts (mesh_contact.c) | ✅ | ✅ (TestMeshDrop + authored) |
 | World API: queries, casts, explode, character mover | ✅ | ✅ (test_body_query.c, test_mover.c) |
 | Dynamic character mover (samples/dynamic_mover.cpp as library code), save/restore | ✅ | ✅ (C sample trace + authored) |
@@ -111,13 +113,24 @@ suite.
 | Snapshots and recording/replay | ✅ | ✅ (test_recording.c) |
 
 Use `World::begin_step` and `TaskBatch::continue_step` to pull the broad phase,
-collision, solve and sensor tasks. Each batch currently contains one serial task.
-Dropping a batch finishes the step.
+collision, solve and sensor stages. Dropping a batch finishes the step.
+Native Studio requests up to eight workers. Use `world_set_worker_count` to
+enable the native pool in another host. Integration and large graph-colored
+contact groups run in parallel. Other stages and browser scheduling run
+serially. The solver commits contact velocities in graph order.
 
-The Rust solver runs serially and uses the scalar `BOX3D_DISABLE_SIMD` build as its
-behavioral reference. The upstream worker scheduler and hardware SIMD paths remain
-unported. Storage uses Rust collections. The Rust recorder keeps compatibility
-with the bundled recording and uses extensions for new joint data.
+Four-lane arithmetic uses SSE2, NEON or WebAssembly SIMD128 when enabled.
+AVX2 accelerates eight-lane hull support queries on compatible x86-64 CPUs.
+Contact groups retain four lanes. Run `cargo test --features scalar` to
+exercise the reference path.
+
+The Rust recording format keeps the bundled replay readable. On 64-bit hosts
+`RecPlayer::create` also reads upstream 8.11 recordings with the matching
+precision and snapshot layout. Use `recording::export_upstream` to convert
+Rust recordings for C replay. Per-axis body locks have no equivalent in the
+upstream body format and cause export to return `None`. The fixtures in
+`src/recording/fixtures` come from `scripts/c_trace/recording.c` compiled
+against the pinned reference, with and without the populated-world argument.
 
 ## Quick start
 

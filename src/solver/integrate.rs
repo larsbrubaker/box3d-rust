@@ -1,5 +1,5 @@
 //! Body integration and finalization from solver.c.
-//! Serial loops over the whole awake body range (one worker, one block).
+//! Independent chunks of awake bodies synchronize at each solver stage.
 //!
 //! SPDX-FileCopyrightText: 2025 Erin Catto
 //! SPDX-License-Identifier: MIT
@@ -31,9 +31,8 @@ pub(super) fn integrate_velocities(world: &mut World, context: &StepContext) {
     let sims = &set.body_sims;
     let states = &mut set.body_states;
 
-    for i in 0..states.len() {
+    super::workers::for_each(states, world.worker_count, |i, state| {
         let sim = &sims[i];
-        let state = &mut states[i];
 
         let mut v = state.linear_velocity;
         let mut w = state.angular_velocity;
@@ -116,7 +115,7 @@ pub(super) fn integrate_velocities(world: &mut World, context: &StepContext) {
 
         state.linear_velocity = v;
         state.angular_velocity = w;
-    }
+    });
 }
 
 /// (b3IntegratePositionsTask)
@@ -129,7 +128,7 @@ pub(super) fn integrate_positions(world: &mut World, context: &StepContext) {
 
     let states = &mut world.solver_sets[AWAKE_SET as usize].body_states;
 
-    for state in states.iter_mut() {
+    super::workers::for_each(states, world.worker_count, |_, state| {
         let mut v = state.linear_velocity;
         let mut w = state.angular_velocity;
 
@@ -170,7 +169,7 @@ pub(super) fn integrate_positions(world: &mut World, context: &StepContext) {
         state.angular_velocity = w;
         state.delta_position = mul_add(state.delta_position, h, v);
         state.delta_rotation = integrate_rotation(state.delta_rotation, mul_sv(h, w));
-    }
+    });
 }
 
 /// Finalize awake bodies after the constraint solve, including fast-body / bullet

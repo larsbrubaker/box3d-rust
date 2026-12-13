@@ -46,6 +46,8 @@ jobs:
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
 
       - name: Build WASM
+        env:
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: "-C target-feature=+simd128"
         run: wasm-pack build box3d-rust/demo/native --target web --out-dir ../public/pkg --no-typescript
 
       - name: Install Bun

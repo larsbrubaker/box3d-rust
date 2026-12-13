@@ -151,8 +151,7 @@ pub fn world_is_warm_starting_enabled(world: &World) -> bool {
 }
 
 /// Enable the SSE2 fallback even when AVX2 is present. This is for testing.
-/// Normally you should use the CMake build settings to disable AVX2.
-/// The port only has the 4 wide scalar path, so the width stays 4 either way.
+/// Set the scalar Cargo feature to disable all hardware kernels at build time.
 /// (b3World_EnableSSE2Fallback)
 pub fn world_enable_sse2_fallback(world: &mut World, flag: bool) {
     debug_assert!(!world.locked);
@@ -707,8 +706,7 @@ pub fn world_get_bounds(world: &World) -> Aabb {
     world_bounds
 }
 
-/// Set the stored worker count. Clamped to `[1, MAX_WORKERS]`. The serial port
-/// does not spawn threads but still resizes task contexts like C.
+/// Set the worker count for parallel stages, clamped to `[1, MAX_WORKERS]`.
 /// (b3World_SetWorkerCount)
 pub fn world_set_worker_count(world: &mut World, count: i32) {
     debug_assert!(!world.locked);

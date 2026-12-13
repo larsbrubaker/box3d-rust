@@ -125,6 +125,8 @@ pub use village::village_casts;
 mod contact;
 pub use contact::drive as contact_drive;
 mod vehicles;
+mod wagon;
+mod wagon_course;
 pub use vehicles::*;
 mod scenarios;
 pub use regressions::regression_variant;

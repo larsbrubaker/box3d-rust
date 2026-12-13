@@ -29,39 +29,128 @@ pub fn handles(n: &str) -> bool {
             | "SAT vs GJK"
             | "Sphere Ghost Manifold"
             | "Hull Ghost Manifold"
-            | "Ghost Oracle"
     )
 }
-fn hull2(f: &mut Frame) -> usize {
-    let mut rng = XorShift32::with_seed(12345);
-    let mut pts = [Point2D::default(); 20];
-    for (i, p) in pts.iter_mut().enumerate() {
-        p.original_index = i as i32;
-        p.p.x = rng.range(-5., 5.);
-        p.p.y = rng.range(-5., 5.);
-        f.ball(Vec3::new(p.p.x, p.p.y, 0.), 0.1);
+#[derive(Clone, Copy)]
+pub enum Param {
+    Source,
+    Seed,
+    Count,
+    Target,
+    Collinear,
+    Exact,
+    Labels,
+    Encroach,
+    Gap,
+    Angle,
+    Distance,
+}
+pub struct Controls {
+    pub source: usize,
+    seed: u32,
+    pub count: i32,
+    pub target: i32,
+    pub flags: i32,
+    pub labels: bool,
+    pub encroach: bool,
+    pub gap: i32,
+    pub angle: i32,
+    pub distance: i32,
+    pub status: String,
+}
+impl Default for Controls {
+    fn default() -> Self {
+        Self {
+            source: 0,
+            seed: 12345,
+            count: 20,
+            target: 6,
+            flags: 0,
+            labels: true,
+            encroach: true,
+            gap: 40,
+            angle: 5,
+            distance: 20,
+            status: String::new(),
+        }
     }
-    let mut buf = [Point2D::default(); 40];
-    let n = hull_2d(&mut pts, 20, &mut buf, 0);
+}
+impl Controls {
+    pub fn points(&self) -> i32 {
+        [self.count, self.count, 36, 5][self.source]
+    }
+    pub fn adjust(&mut self, op: Param, d: i32) {
+        use Param::*;
+        match op {
+            Source => self.source = (self.source + 1) % 4,
+            Seed => self.seed = self.seed.wrapping_add(1),
+            Count => self.count = (self.count + d).clamp(4, 64),
+            Target => self.target += d,
+            Collinear => self.flags ^= HULL_2D_KEEP_COLLINEAR,
+            Exact => self.flags ^= HULL_2D_EXACT_MERGE,
+            Labels => self.labels = !self.labels,
+            Encroach => self.encroach = !self.encroach,
+            Gap => self.gap = (self.gap + d).clamp(0, 200),
+            Angle => self.angle = (self.angle + d).clamp(-50, 50),
+            Distance => self.distance = (self.distance + d).clamp(0, 40),
+        }
+        self.target = self.target.clamp(3, self.points());
+    }
+}
+fn hull2(f: &mut Frame, c: &mut Controls) -> usize {
+    let mut rng = XorShift32::with_seed(c.seed);
+    let count = c.points();
+    let scale = if c.source == 3 { 50. } else { 1. };
+    let mut pts = vec![Point2D::default(); count as usize];
+    for (i, p) in pts.iter_mut().enumerate() {
+        let (x, y) = match c.source {
+            0 => (rng.range(-5., 5.), rng.range(-5., 5.)),
+            1 => {
+                let (sn, cs) = (std::f32::consts::TAU * i as f32 / count as f32).sin_cos();
+                (5. * cs, 5. * sn)
+            }
+            2 => (-5. + 2. * (i % 6) as f32, -5. + 2. * (i / 6) as f32),
+            _ => (
+                if i == 0 { 0. } else { -0.003_056_329_7 },
+                [
+                    0.,
+                    0.000_055_490_06,
+                    0.024_656_339,
+                    0.024_656_29,
+                    0.080_022_15,
+                ][i],
+            ),
+        };
+        p.original_index = i as i32;
+        p.p.x = x;
+        p.p.y = y;
+        f.ball(
+            scale * Vec3::new(x, y, 0.),
+            if c.source == 3 { 0.03 } else { 0.1 },
+        );
+    }
+    let mut buf = [Point2D::default(); 128];
+    let n = hull_2d(&mut pts, count, &mut buf, c.flags);
     for z in [0., 0.15] {
         let len = if z == 0. {
             n
         } else {
-            simplify_hull_2d(&mut buf, n, 6)
+            simplify_hull_2d(&mut buf, n, c.target)
         } as usize;
-        let point = |i: usize| Vec3::new(buf[i].p.x, buf[i].p.y, z);
+        let point = |i: usize| Vec3::new(scale * buf[i].p.x, scale * buf[i].p.y, z);
         for i in 0..len {
             f.rod(point(i), point((i + 1) % len), 0.04);
         }
+        c.status = format!("{count} input    {n} hull vertices    {len} simplified");
     }
     n as usize
 }
-fn cast(f: &mut Frame) -> usize {
+fn cast(f: &mut Frame, controls: &mut Controls) -> usize {
     let a = make_box_hull(3., 0.25, 3.);
     let h = make_box_hull(0.5, 0.5, 0.5);
-    let (s, c) = 0.5_f32.to_radians().sin_cos();
-    let d = 2. * Vec3::new(c, s, 0.);
-    let p = Vec3::Y * 0.504;
+    let (s, c) = (controls.angle as f32 * 0.1).to_radians().sin_cos();
+    let d = controls.distance as f32 * 0.1 * Vec3::new(c, s, 0.);
+    let p = Vec3::Y * (0.5 + 0.0001 * controls.gap as f32);
     let offset = -Vec3::Y * 0.25;
     let hit = shape_cast(&ShapeCastPairInput {
         proxy_a: make_proxy(get_hull_points(&a.base), 0.),
@@ -72,7 +161,7 @@ fn cast(f: &mut Frame) -> usize {
         },
         translation_b: b(d),
         max_fraction: 1.,
-        can_encroach: true,
+        can_encroach: controls.encroach,
     });
     f.primitive(offset, Q, Vec3::new(3., 0.25, 3.), 0.);
     f.primitive(p, Q, Vec3::splat(0.5), 0.);
@@ -87,6 +176,11 @@ fn cast(f: &mut Frame) -> usize {
         let x = offset + g(hit.point);
         f.rod(x, x + g(hit.normal), 0.025);
     }
+    controls.status = if hit.hit {
+        format!("Hit at {:.2}% of travel", 100. * hit.fraction)
+    } else {
+        "No hit".into()
+    };
     hit.hit as usize
 }
 fn ghost(
@@ -98,7 +192,6 @@ fn ghost(
     raw: bool,
 ) -> usize {
     let sphere = name == "Sphere Ghost Manifold";
-    let oracle = name == "Ghost Oracle";
     let def = presets::mesh(case);
     let half = case.half;
     let data = create_mesh(&def, None).unwrap();
@@ -128,31 +221,6 @@ fn ghost(
         f.primitive(g(xf.p), r, half, 0.);
         collide_mesh_and_hull(&mut ms, &mesh, &h.base, xf, case.speculative, !raw)
     };
-    if oracle {
-        // Compare the mesh witnesses to a continuous support face spanning the seam.
-        let floor = make_transformed_box_hull(
-            2.,
-            0.25,
-            2.,
-            Transform {
-                p: -0.25 * m::VEC3_AXIS_Y,
-                q: m::QUAT_IDENTITY,
-            },
-        );
-        let mut points = [LocalManifoldPoint::default(); 32];
-        let mut manifold = LocalManifold::new(&mut points);
-        collide_hulls(
-            &mut manifold,
-            32,
-            &floor.base,
-            &h.base,
-            xf,
-            &mut SatCache::default(),
-        );
-        for p in &manifold.points[..manifold.point_count as usize] {
-            f.ball(g(p.point), 0.06);
-        }
-    }
     let mut hits = 0;
     for m in &ms[..n as usize] {
         for p in &m.points[..m.point_count as usize] {
@@ -164,22 +232,29 @@ fn ghost(
     }
     hits
 }
-pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>, preset: usize, raw: bool) -> usize {
+pub fn draw(
+    f: &mut Frame,
+    name: &str,
+    info: &mut Vec<f32>,
+    preset: usize,
+    raw: bool,
+    axes: &mut axes::Inspector,
+    controls: &mut Controls,
+) -> usize {
     if name == "SAT vs GJK" && info.is_empty() {
         benchmark(info);
     }
     let case = presets::cases(name).get(preset);
+    let wedge = name == "Edge Axis Wedge";
+    let hull = matches!(name, "Hull Culling" | "Edge Axis Wedge").then(|| axes.hull(wedge));
     let (p, r) = match name {
-        "Hull 2D" => return hull2(f),
-        "Encroach Cast" => return cast(f),
-        "Sphere Ghost Manifold" | "Hull Ghost Manifold" | "Ghost Oracle" => {
+        "Hull 2D" => return hull2(f, controls),
+        "Encroach Cast" => return cast(f, controls),
+        "Sphere Ghost Manifold" | "Hull Ghost Manifold" => {
             let c = case.unwrap_or(&presets::cases("Hull Ghost Manifold")[0]);
             (c.p, c.rotation())
         }
-        "Edge Axis Wedge" => (
-            Vec3::new(0., 0.56, 0.),
-            Quat::from_rotation_y(0.7) * Quat::from_rotation_z(0.04),
-        ),
+        "Edge Axis Wedge" if info.is_empty() => axes.search(hull.as_ref().unwrap()),
         _ => (
             Vec3::new(0.4, 3.6, 0.2),
             Quat::from_axis_angle((Vec3::X + Vec3::Z).normalize(), 0.3),
@@ -209,10 +284,8 @@ pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>, preset: usize, raw: 
             raw,
         );
     }
-    let slab = make_box_hull(2., 0.25, 1.);
-    let complex = (name != "Edge Axis Wedge")
-        .then(|| create_complex_hull(if name == "SAT vs GJK" { 0.5 } else { 2. }).unwrap());
-    let h = complex.as_ref().unwrap_or(&slab.base);
+    let h = hull.unwrap_or_else(|| create_complex_hull(0.5).unwrap());
+    let h = &h;
     let tris = hull_triangles(h);
     f.solid(Vec3::ZERO, Q, &tris);
     f.solid(p, r, &tris);
@@ -224,17 +297,11 @@ pub fn draw(f: &mut Frame, name: &str, info: &mut Vec<f32>, preset: usize, raw: 
         f.ball(x, 0.07);
         f.rod(x, x + g(a.normal), 0.025);
     }
-    if name == "Edge Axis Wedge" {
-        let center = Vec3::new(-10., 1., 0.);
-        for rot in [Q, r] {
-            for u in [Vec3::X, Vec3::Z] {
-                let arc = |i: f32| center + rot * (Vec3::Y.lerp(u, i / 24.).normalize() * 2.);
-                for i in 0..24 {
-                    f.rod(arc(i as f32), arc((i + 1) as f32), 0.025);
-                }
-            }
-        }
-        f.rod(center, center + g(a.normal) * 2., 0.035);
+    if wedge {
+        axes.wedge(f, h, p, r);
+    }
+    if name == "Hull Culling" {
+        axes.culling(f, h, p, r);
     }
     if name == "SAT vs GJK" {
         let proxy = make_proxy(get_hull_points(h), 0.);

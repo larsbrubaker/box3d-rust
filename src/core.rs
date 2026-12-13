@@ -19,9 +19,7 @@ pub const NULL_INDEX: i32 = -1;
 /// Use to validate definitions. (core.h: B3_SECRET_COOKIE)
 pub const SECRET_COOKIE: i32 = 1152023;
 
-/// Number of lanes in a wide float. Upstream compiles its wide kernels at widths 4 and 8
-/// (`wide4.c` / `wide8.c`) and selects one at runtime; the scalar `B3_SIMD_NONE` path the
-/// port implements only has the width 4 kernels. (core.h / wide4.c: B3_SIMD_WIDTH)
+/// Number of lanes in a wide contact block.
 pub const SIMD_WIDTH: usize = 4;
 
 // The length-unit scale is a single global that the user sets once at startup.
@@ -49,9 +47,7 @@ pub fn is_double_precision() -> bool {
     cfg!(feature = "double-precision")
 }
 
-/// @return true if the current CPU has the AVX2 instruction set. The port implements the
-/// scalar (`B3_SIMD_NONE`) path, which never selects the AVX2 kernels, so this mirrors a
-/// `BOX3D_DISABLE_SIMD` C build and returns false. (b3IsAVX2Available)
+/// Whether the hardware and build support eight-lane AVX2 hull support queries.
 pub fn is_avx2_available() -> bool {
     crate::simd_scalar::detect_simd_width() == 8
 }

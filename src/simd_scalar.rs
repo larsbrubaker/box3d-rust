@@ -1,19 +1,5 @@
-//! Scalar (`B3_SIMD_NONE`) fallback for the wide-float helpers from `simd.h`.
-//!
-//! `b3FloatW` holds four `f32` lanes. Upstream selects an SSE2, Neon, or scalar
-//! implementation at compile time; this port implements the scalar branch, which
-//! is the behavioral reference (see CLAUDE.md — the port targets `B3_SIMD_NONE`).
-//!
-//! The logical helpers (`and_w`, `or_w`, comparisons) return `0.0`/`1.0` float
-//! masks rather than bit-wise all-ones masks, exactly like the C scalar path.
-//!
-//! The wide vec3 type and its helpers (`Vec3W`, `dot_w`, ...) also live here, as they do in
-//! upstream `simd.h`. The scalar separating-axis face phase (`manifold::separating_axis`),
-//! the hull support vertex search (`hull::find_hull_support_vertex`), and the wide convex
-//! contact kernels (`contact_solver::wide`) consume these helpers. The rest back the wide
-//! (`b3_simdWidth > 1`) collide path from `convex_manifold.c`, which the port does not
-//! target, and are retained as a complete port of the `simd.h` scalar API.
-//!
+//! Four-lane math with hardware arithmetic and a scalar reference fallback.
+//! Comparisons retain the scalar 0/1 mask format on all targets.
 //! SPDX-FileCopyrightText: 2025 Erin Catto
 //! SPDX-License-Identifier: MIT
 
@@ -26,6 +12,26 @@ pub struct FloatW {
     pub z: f32,
     pub w: f32,
 }
+
+#[cfg(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+))]
+#[path = "simd_hw.rs"]
+mod hw;
+#[cfg(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+))]
+pub(crate) use hw::{add_w, div_w, mul_w, sqrt_w, sub_w};
 
 /// (b3ZeroW)
 #[inline]
@@ -92,6 +98,14 @@ pub fn neg_w(a: FloatW) -> FloatW {
 }
 
 /// (b3AddW)
+#[cfg(not(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+)))]
 #[inline]
 pub fn add_w(a: FloatW, b: FloatW) -> FloatW {
     FloatW {
@@ -103,6 +117,14 @@ pub fn add_w(a: FloatW, b: FloatW) -> FloatW {
 }
 
 /// (b3SubW)
+#[cfg(not(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+)))]
 #[inline]
 pub fn sub_w(a: FloatW, b: FloatW) -> FloatW {
     FloatW {
@@ -114,6 +136,14 @@ pub fn sub_w(a: FloatW, b: FloatW) -> FloatW {
 }
 
 /// (b3MulW)
+#[cfg(not(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+)))]
 #[inline]
 pub fn mul_w(a: FloatW, b: FloatW) -> FloatW {
     FloatW {
@@ -125,6 +155,14 @@ pub fn mul_w(a: FloatW, b: FloatW) -> FloatW {
 }
 
 /// (b3DivW)
+#[cfg(not(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+)))]
 #[inline]
 pub fn div_w(a: FloatW, b: FloatW) -> FloatW {
     FloatW {
@@ -136,6 +174,14 @@ pub fn div_w(a: FloatW, b: FloatW) -> FloatW {
 }
 
 /// (b3SqrtW)
+#[cfg(not(all(
+    not(feature = "scalar"),
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "wasm32", target_feature = "simd128")
+    )
+)))]
 #[inline]
 pub fn sqrt_w(a: FloatW) -> FloatW {
     FloatW {
@@ -150,12 +196,7 @@ pub fn sqrt_w(a: FloatW) -> FloatW {
 /// (b3MulAddW)
 #[inline]
 pub fn mul_add_w(a: FloatW, b: FloatW, c: FloatW) -> FloatW {
-    FloatW {
-        x: a.x + b.x * c.x,
-        y: a.y + b.y * c.y,
-        z: a.z + b.z * c.z,
-        w: a.w + b.w * c.w,
-    }
+    add_w(a, mul_w(b, c))
 }
 
 /// (b3MinW)
@@ -497,24 +538,34 @@ pub fn cross_w(a: Vec3W, b: Vec3W) -> Vec3W {
 // ---------------------------------------------------------------------------
 // Runtime SIMD width selection (simd.c).
 //
-// Upstream picks the wide kernels at runtime: 8 lanes (AVX2) when the x86 CPU supports
-// them, otherwise 4 lanes (SSE2 / Neon / scalar). `B3_SIMD_HAS_WIDTH_8` is never defined
-// for the scalar `B3_SIMD_NONE` build the port mirrors, so detection always reports 4 and
-// requests for width 8 fall back to 4, exactly like a `BOX3D_DISABLE_SIMD` C build.
-// ---------------------------------------------------------------------------
-
+#[cfg(not(test))]
 use core::sync::atomic::{AtomicI32, Ordering};
 
 // C keeps this in a b3AtomicInt; 0 means "not detected yet".
+#[cfg(not(test))]
 static SIMD_WIDTH_STATE: AtomicI32 = AtomicI32::new(0);
 
 /// The SIMD width supported by this CPU and build. Always 4 for the scalar path.
 /// (static b3DetectSIMDWidth)
 pub(crate) fn detect_simd_width() -> i32 {
+    #[cfg(all(target_arch = "x86_64", not(feature = "scalar")))]
+    if std::is_x86_feature_detected!("avx2") {
+        return 8;
+    }
     4
 }
 
-/// The SIMD width new worlds use, detected on first use. (b3GetSIMDWidth)
+// Keep tests that force different widths independent when cargo runs them concurrently.
+#[cfg(test)]
+thread_local! {static TEST_WIDTH: std::cell::Cell<i32> = const {std::cell::Cell::new(0)};}
+#[cfg(test)]
+pub fn get_simd_width() -> i32 {
+    match TEST_WIDTH.get() {
+        0 => detect_simd_width(),
+        w => w,
+    }
+}
+#[cfg(not(test))]
 pub fn get_simd_width() -> i32 {
     let mut width = SIMD_WIDTH_STATE.load(Ordering::Relaxed);
     if width == 0 {
@@ -535,6 +586,9 @@ pub fn set_simd_width(mut width: i32) {
         width = 4;
     }
 
+    #[cfg(test)]
+    TEST_WIDTH.set(width);
+    #[cfg(not(test))]
     SIMD_WIDTH_STATE.store(width, Ordering::Relaxed);
 }
 

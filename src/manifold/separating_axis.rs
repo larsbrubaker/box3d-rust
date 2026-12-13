@@ -1,17 +1,16 @@
 //! SIMD separating axis test from `convex_manifold.c` (`b3ComputeSeparatingAxis`).
 //!
-//! This is the scalar (`B3_SIMD_NONE`) behavioral reference. The face phase runs
-//! through the width-4 `FloatW` helpers from [`crate::simd_scalar`] exactly as the C
-//! code does even in scalar mode (`b3GetSupportWide` / `b3NegativeTransformFromSoA`),
-//! while the edge phase uses the purely scalar `#if defined( B3_SIMD_NONE )` branch.
-//! The two must stay bit-identical to the wide path for cross platform determinism.
-//!
+//! Hull face support uses AVX2 when enabled. The scalar edge path keeps
+//! the same feature ordering for all SIMD widths.
 //! SIMD separating axis test based on an implementation developed by Cairn Overturf.
 //! See his article: <https://cairnc.github.io/posts/improvements-to-the-separating-axis/>
 //!
 //! SPDX-FileCopyrightText: 2025 Erin Catto
 //! SPDX-License-Identifier: MIT
 
+#[cfg(all(target_arch = "x86_64", not(feature = "scalar")))]
+#[path = "avx2.rs"]
+mod avx2;
 use super::types::{AxisQuery, SeparatingAxis, SeparatingFeature};
 use crate::constants::{linear_slop, speculative_distance, PARALLEL_EDGE_TOL};
 use crate::core::{NULL_INDEX, SIMD_WIDTH};
@@ -159,6 +158,7 @@ fn get_support_wide(
 /// (b3GetFaceSeparation)
 #[allow(clippy::too_many_arguments)]
 fn get_face_separation(
+    width: i32,
     direction: Vec3,
     plane_separation: f32,
     vx: &[f32],
@@ -169,6 +169,12 @@ fn get_face_separation(
     extents: Vec3,
 ) -> (f32, i32) {
     let bias = dot(direction, center) + 1.0625 * dot(abs(direction), extents);
+    let _ = width;
+    #[cfg(all(target_arch = "x86_64", not(feature = "scalar")))]
+    if width == 8 && crate::core::is_avx2_available() {
+        let (support, index) = avx2::support(direction, vx, vy, vz, bias);
+        return (plane_separation - support, index);
+    }
     let (support, vertex_index) = get_support_wide(direction, vx, vy, vz, n, bias);
     (plane_separation - support, vertex_index)
 }
@@ -179,8 +185,7 @@ const NE: usize = crate::constants::MAX_HULL_EDGES as usize + SIMD_WIDTH;
 const NF: usize = crate::constants::MAX_HULL_FACES as usize + SIMD_WIDTH;
 const NV: usize = crate::constants::MAX_HULL_VERTICES as usize + SIMD_WIDTH;
 
-/// Separating axis test at the requested SIMD width. The scalar port only has the width 4
-/// kernel; upstream without `B3_SIMD_HAS_WIDTH_8` ignores the width the same way.
+/// Separating axis test at the requested SIMD width.
 /// (b3ComputeSeparatingAxisAtWidth)
 pub(crate) fn compute_separating_axis_at_width(
     hull_a: &HullData,
@@ -189,9 +194,7 @@ pub(crate) fn compute_separating_axis_at_width(
     early_return: bool,
     simd_width: i32,
 ) -> AxisQuery {
-    // B3_UNUSED( simdWidth )
-    let _ = simd_width;
-    compute_separating_axis_w4(hull_a, hull_b, xf_b, early_return)
+    compute_separating_axis_impl(hull_a, hull_b, xf_b, early_return, simd_width)
 }
 
 /// Separating axis test at the process wide SIMD width. (b3ComputeSeparatingAxis)
@@ -215,11 +218,12 @@ pub fn compute_separating_axis(
 /// SIMD separating axis test based on an implementation developed by Cairn Overturf.
 /// Width 4 kernel (`convex_manifold_wide.inl` compiled by `wide4.c`).
 /// (b3ComputeSeparatingAxisW4)
-pub(crate) fn compute_separating_axis_w4(
+fn compute_separating_axis_impl(
     hull_a: &HullData,
     hull_b: &HullData,
     xf_b: Transform,
     early_return: bool,
+    simd_width: i32,
 ) -> AxisQuery {
     let r = make_matrix_from_quat(xf_b.q);
     let inv_r = transpose(r);
@@ -302,6 +306,7 @@ pub(crate) fn compute_separating_axis_w4(
         let direction = neg(mul_mv(inv_r, plane.normal));
         let plane_separation = dot(plane.normal, xf_b.p) - plane.offset;
         (seed_separation_a, seed_vertex_b) = get_face_separation(
+            simd_width,
             direction,
             plane_separation,
             vx_b,
@@ -330,6 +335,7 @@ pub(crate) fn compute_separating_axis_w4(
             let direction = neg(mul_mv(inv_r, plane.normal));
             let plane_separation = dot(plane.normal, xf_b.p) - plane.offset;
             (separation, vertex_index) = get_face_separation(
+                simd_width,
                 direction,
                 plane_separation,
                 vx_b,
@@ -390,6 +396,7 @@ pub(crate) fn compute_separating_axis_w4(
         let direction = neg(mul_mv(r, plane.normal));
         let plane_separation = dot(direction, xf_b.p) - plane.offset;
         (seed_separation_b, seed_vertex_a) = get_face_separation(
+            simd_width,
             direction,
             plane_separation,
             vx_a,
@@ -420,6 +427,7 @@ pub(crate) fn compute_separating_axis_w4(
         if !early_return || i as usize != seed_index_b {
             let plane_separation = dot(direction, xf_b.p) - plane.offset;
             (separation, vertex_index) = get_face_separation(
+                simd_width,
                 direction,
                 plane_separation,
                 vx_a,

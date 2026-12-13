@@ -12,6 +12,7 @@ mod continuous;
 mod integrate;
 mod mesh_lanes;
 mod solve;
+pub(crate) mod workers;
 
 use crate::math_functions::PI;
 
