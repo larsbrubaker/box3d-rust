@@ -1,0 +1,125 @@
+# Studio has its own Cargo workspace and tags, separate from the engine crate.
+# Manual runs only build artifacts. A studio-v<version> tag also publishes them.
+name: Release Studio
+on:
+  push:
+    tags: ['studio-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BIN: box3d-native
+  APP: Box3DStudio
+  ID: box3d-studio
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: app/demo/native
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          submodules: true
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-gui
+          ref: 467032980408d56f88e650cc760f2f6c175f4b84
+          path: agg-gui
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-rust
+          ref: 1786c44cde8cba3fedc31fb528ba41cc3a21366e
+          path: agg-rust
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/tess2-rust
+          ref: 5a94dfefe5c24be1b803281685ddacd2948861bf
+          path: tess2-rust
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/NativeInstaller
+          ref: b31f378040f756e318fb1e8f4ac6fc71d3fc786f
+          path: NativeInstaller
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check Studio version
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps | jq -er --arg bin "$BIN" '.packages[] | select(.name == $bin) | .version' | tr -d '\r')
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "studio-v$version" ]]; then
+            echo "::error::Expected tag studio-v$version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Universal macOS app
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          bash ../../../NativeInstaller/scripts/package-macos.sh \
+            --name "$APP" --id "$ID" --version "$VERSION" --package "$BIN" --bin "$BIN" \
+            --files "../../LICENSE ../../README.md" --png studio.png --category public.app-category.education
+          codesign --verify --deep --strict "dist/$APP.app"
+          archs=$(lipo -archs "dist/$APP.app/Contents/MacOS/$BIN")
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+      - name: Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --bin "$BIN"
+          folder="$ID-$VERSION-linux-x86_64"
+          mkdir -p "dist/$folder"
+          cp "target/release/$BIN" ../../README.md ../../LICENSE studio.png "dist/$folder/"
+          bash ../../../NativeInstaller/scripts/add-notices.sh "dist/$folder"
+          tar -C dist -czf "dist/$folder.tar.gz" "$folder"
+      - name: Windows portable app
+        if: runner.os == 'Windows'
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --bin "$BIN" --target x86_64-pc-windows-msvc
+          folder="$ID-$VERSION-windows-x86_64"
+          mkdir -p "dist/$folder"
+          cp "target/x86_64-pc-windows-msvc/release/$BIN.exe" ../../README.md ../../LICENSE "dist/$folder/"
+          bash ../../../NativeInstaller/scripts/add-notices.sh "dist/$folder"
+          cd dist
+          7z a -tzip "$folder.zip" "$folder"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ runner.os }}
+          path: |
+            app/demo/native/dist/*.tar.gz
+            app/demo/native/dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: studio-*
+          merge-multiple: true
+          path: packages
+      - name: Publish all platforms together for Rust Apps Launcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --repo "$GITHUB_REPOSITORY" \
+            --title "Box3D Studio ${GITHUB_REF_NAME#studio-v}" \
+            --notes "Native Box3D Studio for Apple Silicon and Intel Macs, Windows x64 and Linux x64. Choose Install in Rust Apps Launcher v0.1.5 or newer, or extract the archive for your platform. The Mac bundle is ad-hoc signed and has not been notarized. No Rust toolchain is required." \
+            packages/*.zip packages/*.tar.gz

@@ -10,6 +10,11 @@ engine for games, with cross-platform deterministic math and reference tests.
 
 ## Box3D Studio
 
+[Download Box3D Studio](https://github.com/larsbrubaker/box3d-rust/releases/latest)
+for macOS, Windows or Linux, or choose **Install** in
+[Rust Apps Launcher](https://github.com/larsbrubaker/Launcher/releases/latest) v0.1.5 or newer.
+The desktop packages run without Rust or Git.
+
 The native and WebGPU builds use the same [Rust app](demo/native), scene catalog,
 agg-gui controls and renderer. Clone `agg-gui`, `agg-rust` and `tess2-rust` beside
 `box3d-rust` or install Box3D Studio from the Rust Apps launcher. Run from the
