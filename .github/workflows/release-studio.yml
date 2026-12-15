@@ -95,12 +95,34 @@ jobs:
           bash ../../../NativeInstaller/scripts/add-notices.sh "dist/$folder"
           cd dist
           7z a -tzip "$folder.zip" "$folder"
+      - name: Build Windows installer from the portable package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          NI_SETUP_NAME: Box3D Studio
+          NI_SETUP_PUBLISHER: Lars Brubaker
+          # Stable Apps & Features identity across upgrades.
+          NI_SETUP_GUID: "{9A9617A4-01DA-4BAF-95E7-22342998E606}"
+        run: |
+          $env:NI_SETUP_ID = $env:ID
+          $env:NI_SETUP_EXE = "$env:BIN.exe"
+          $env:NI_SETUP_VERSION = $env:VERSION
+          $env:NI_SETUP_ICON = (Resolve-Path studio.ico).Path
+          $folder = (Resolve-Path "dist/$env:ID-$env:VERSION-windows-x86_64").Path
+          Set-Location ../../../NativeInstaller
+          cargo build --release -p ni-setup --features stub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release -p ni-pack
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./target/release/ni-pack.exe --stub ./target/release/ni-setup.exe --dir "$folder" --version $env:VERSION --out "$folder-setup.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ runner.os }}
           path: |
             app/demo/native/dist/*.tar.gz
             app/demo/native/dist/*.zip
+            app/demo/native/dist/*-setup.exe
           if-no-files-found: error
 
   publish:
@@ -121,5 +143,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest --repo "$GITHUB_REPOSITORY" \
             --title "Box3D Studio ${GITHUB_REF_NAME#studio-v}" \
-            --notes "Native Box3D Studio for Apple Silicon and Intel Macs, Windows x64 and Linux x64. Choose Install in Rust Apps Launcher v0.1.5 or newer, or extract the archive for your platform. The Mac bundle is ad-hoc signed and has not been notarized. No Rust toolchain is required." \
-            packages/*.zip packages/*.tar.gz
+            --notes "Native Box3D Studio for Apple Silicon and Intel Macs, Windows x64 and Linux x64. Choose Install in Rust Apps Launcher v0.1.5 or newer, run the Windows setup executable, or extract the archive for your platform. The Mac bundle is ad-hoc signed and has not been notarized. No Rust toolchain is required." \
+            packages/*-setup.exe packages/*.zip packages/*.tar.gz

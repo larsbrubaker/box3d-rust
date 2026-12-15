@@ -3,7 +3,7 @@
 [package]
 name = "box3d-native"
 edition = "2021"
-version = "0.1.0"
+version = "0.1.1"
 publish = false
 
 [dependencies]
