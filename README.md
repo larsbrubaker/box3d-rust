@@ -15,6 +15,11 @@ for macOS, Windows or Linux, or choose **Install** in
 [Rust Apps Launcher](https://github.com/larsbrubaker/Launcher/releases/latest) v0.1.5 or newer.
 The desktop packages run without Rust or Git.
 
+Click a tree row or press Tab to browse with the keyboard. Up and Down move
+through visible rows. Right expands a category or enters it. Left returns to
+the category or collapses it. Enter opens the highlighted scene. Press Esc or
+click the viewport to use the arrow keys for movement again.
+
 The native and WebGPU builds use the same [Rust app](demo/native), scene catalog,
 agg-gui controls and renderer. Clone `agg-gui`, `agg-rust` and `tess2-rust` beside
 `box3d-rust` or install Box3D Studio from the Rust Apps launcher. Run from the

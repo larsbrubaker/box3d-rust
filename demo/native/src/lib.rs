@@ -277,7 +277,10 @@ impl Studio {
             }
             Action::Expand(open) => self.library.set_all(open),
             Action::Group(g) => self.library.toggle(g, self.rows()),
-            Action::Scene(g, i) => self.load(g, i),
+            Action::Scene(g, i) => {
+                self.load(g, i);
+                self.library.cursor = Some((g, Some(i)));
+            }
             Action::Play => self.paused = !self.paused,
             Action::Step => {
                 self.paused = true;
@@ -461,6 +464,9 @@ impl Widget for Studio {
         ctx.restore();
     }
     fn on_event(&mut self, e: &Event) -> EventResult {
+        if self.library_event(e) {
+            return EventResult::Consumed;
+        }
         let scale = self.ui_scale();
         let logical = |pos: Point| Point::new(pos.x / scale, pos.y / scale);
         match e {
@@ -470,6 +476,7 @@ impl Widget for Studio {
                 modifiers,
             } => {
                 self.mouse = logical(*pos);
+                self.library.cursor = None;
                 self.down(*button, modifiers.shift, modifiers.ctrl || modifiers.meta);
             }
             Event::MouseMove { pos } => {

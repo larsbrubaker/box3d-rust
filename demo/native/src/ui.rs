@@ -319,8 +319,12 @@ impl<'a> Ui<'a> {
             let selected = active && item == Some(app.scene);
             let action = item.map_or(Action::Group(g), |i| Action::Scene(g, i));
             let hot = u.hit(r, action);
-            if selected || hot {
+            let focused = app.library.cursor == Some((g, item));
+            if selected || hot || focused {
                 u.panel(r, 5., if selected { p.selected } else { p.raised });
+            }
+            if focused {
+                u.panel(Rect::new(r.x, r.y + 2., 3., r.height - 4.), 1.5, p.accent);
             }
             if let Some(i) = item {
                 u.panel(
@@ -599,7 +603,9 @@ impl<'a> Ui<'a> {
                 app.theme == mode,
             );
         }
-        let hints = if app.name() == "Wagon" {
+        let hints = if app.library.cursor.is_some() {
+            "Arrows   Browse tree      Enter   Open      Esc / Tab   Control scene"
+        } else if app.name() == "Wagon" {
             u.label(
                 258.,
                 76.,
