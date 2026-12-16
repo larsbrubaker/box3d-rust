@@ -31,6 +31,7 @@ use ui::{Action, Ui};
 mod catalog;
 mod diagrams;
 mod playback;
+mod scene_tree;
 mod world;
 use catalog::{GROUPS, SCENES};
 const DT: f32 = 1. / 60.;
@@ -61,8 +62,7 @@ struct Studio {
     axes: diagrams::axes::Inspector,
     collision: diagrams::diagnostics::Controls,
     counts: [f32; 7],
-    scroll: usize,
-    browsing: bool,
+    library: scene_tree::SceneTree,
     info: Vec<f32>,
     lines: Vec<(Vec3, Vec3)>,
     keys: [bool; 5],
@@ -71,7 +71,6 @@ struct Studio {
     home: Camera,
     group: usize,
     scene: usize,
-    expanded: usize,
     paused: bool,
     speed: usize,
     grid: bool,
@@ -123,23 +122,11 @@ impl Studio {
             .min(self.bounds.height / 660.)
             .clamp(0.01, 1.)
     }
+    fn tree_top(&self) -> f64 {
+        self.bounds.height / self.ui_scale() - scene_tree::TOP
+    }
     fn rows(&self) -> usize {
-        ((self.bounds.height / self.ui_scale() - 310.) / 32.)
-            .floor()
-            .max(2.) as usize
-    }
-    fn list_len(&self) -> usize {
-        if self.browsing {
-            GROUPS.len()
-        } else {
-            SCENES[self.expanded].len()
-        }
-    }
-    fn scroll_by(&mut self, d: isize) {
-        self.scroll = self
-            .scroll
-            .saturating_add_signed(d)
-            .min(self.list_len().saturating_sub(self.rows()));
+        ((self.tree_top() - 80.) / scene_tree::ROW).max(2.) as usize
     }
     fn name(&self) -> &'static str {
         SCENES[self.group][self.scene].0
@@ -156,10 +143,7 @@ impl Studio {
         }
         self.release();
         self.group = group;
-        self.expanded = group;
         self.scene = scene;
-        self.browsing = false;
-        self.scroll = scene.saturating_sub(5);
         self.steps = 0;
         self.frame = world::Frame::default();
         self.info.clear();
@@ -280,17 +264,9 @@ impl Studio {
                 self.probe = (self.probe + 1) % PROBES.len();
                 self.load(self.group, self.scene);
             }
-            Action::Groups => {
-                self.browsing = !self.browsing;
-                self.scroll = 0;
-            }
-            Action::Group(i) => {
-                self.expanded = i;
-                self.browsing = false;
-                self.scroll = 0;
-            }
-            Action::Scroll(d) => self.scroll_by(d),
-            Action::Scene(i) => self.load(self.expanded, i),
+            Action::Expand(open) => self.library.set_all(open),
+            Action::Group(g) => self.library.toggle(g, self.rows()),
+            Action::Scene(g, i) => self.load(g, i),
             Action::Play => self.paused = !self.paused,
             Action::Step => {
                 self.paused = true;
@@ -330,6 +306,9 @@ impl Studio {
         }
     }
     fn down(&mut self, button: MouseButton, shift: bool, ctrl: bool) {
+        if self.library.press(self.mouse, self.tree_top(), self.rows()) {
+            return;
+        }
         if let Some(&(_, action)) = self.buttons.iter().find(|(r, _)| r.contains(self.mouse)) {
             self.act(action);
             return;
@@ -354,6 +333,9 @@ impl Studio {
         };
     }
     fn motion(&mut self, prev: Point) {
+        if self.library.drag(self.mouse, self.tree_top(), self.rows()) {
+            return;
+        }
         let x = (self.mouse.x - prev.x) as f32;
         let y = (self.mouse.y - prev.y) as f32;
         match self.drag {
@@ -405,7 +387,11 @@ impl Widget for Studio {
         self.bounds
     }
     fn set_bounds(&mut self, b: Rect) {
-        self.bounds = b
+        let first_layout = self.bounds.height == 0. && b.height > 0.;
+        self.bounds = b;
+        if first_layout {
+            self.library.reveal(self.group, self.scene, self.rows());
+        }
     }
     fn children(&self) -> &[Box<dyn Widget>] {
         &self.children
@@ -456,10 +442,6 @@ impl Widget for Studio {
                     .unwrap()
                     .instances(poses, self.debug, self.camera.eye().y);
             render.uniform = self.camera.uniform((r.width / r.height) as f32, self.grid);
-            // Keep obstacles visible ahead of the vehicle even at close zoom.
-            if matches!(self.name(), "Wagon" | "Raycast Vehicle" | "Driving") {
-                render.uniform[8][3] = self.camera.distance.max(46.);
-            }
             render.uniform[9][3] = matches!(self.name(), "Spinner" | "Wedged Sphere") as u8 as f32;
             render.uniform[9][2] = (self.effective == Some(Theme::Light)) as u8 as f32;
             g.push_custom_render(self.renderer.clone(), rect);
@@ -490,7 +472,7 @@ impl Widget for Studio {
             }
             Event::MouseUp { .. } => self.release(),
             Event::MouseWheel { pos, delta_y, .. } if logical(*pos).x < 232. => {
-                self.scroll_by(if *delta_y > 0. { -1 } else { 1 })
+                self.library.scroll(*delta_y, self.rows())
             }
             Event::MouseWheel { pos, delta_y, .. } if self.viewport().contains(logical(*pos)) => {
                 self.zoom(*delta_y as f32);

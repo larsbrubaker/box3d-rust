@@ -39,6 +39,12 @@ impl Camera {
             radius = radius.max(hi.y * 0.6).max(3.);
         }
         match name {
+            "Washer" => {
+                // Frame the entire 36 m drum, including its open front and ribs.
+                center = Vec3::Y * 20.;
+                radius = 60. / 2.9;
+                pitch = 0.20;
+            }
             "Spinner" => {
                 center = Vec3::Y * 12.;
                 radius = 15.;
@@ -85,7 +91,7 @@ impl Camera {
         Self {
             center,
             distance: radius * 2.9,
-            yaw: 0.43,
+            yaw: if name == "Washer" { 0.26 } else { 0.43 },
             pitch,
             radius,
         }

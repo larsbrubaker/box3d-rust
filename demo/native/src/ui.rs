@@ -10,10 +10,9 @@ pub enum Action {
     RawContacts,
     Track,
     Probe,
-    Groups,
-    Scroll(isize),
+    Expand(bool),
     Group(usize),
-    Scene(usize),
+    Scene(usize, usize),
     Play,
     Step,
     Reset,
@@ -300,110 +299,74 @@ impl<'a> Ui<'a> {
             &format!("SCENE LIBRARY    /    {total}"),
         );
         u.button(
-            Rect::new(12., h - 139., 208., 38.),
-            Action::Groups,
-            if app.browsing {
-                "\u{f053}   Back to scenes"
-            } else {
-                "\u{f00a}   All categories"
-            },
+            Rect::new(12., h - 132., 99., 30.),
+            Action::Expand(true),
+            "Expand all",
             false,
         );
-        let count = app.list_len();
+        u.button(
+            Rect::new(117., h - 132., 101., 30.),
+            Action::Expand(false),
+            "Collapse all",
+            false,
+        );
         let rows = app.rows();
-        let first = app.scroll.min(count.saturating_sub(rows));
-        let end = (first + rows).min(count);
-        u.label(
-            20.,
-            h - 163.,
-            13.,
-            p.accent,
-            if app.browsing {
-                "Categories"
-            } else {
-                GROUPS[app.expanded]
-            },
-        );
-        u.label(
-            146.,
-            h - 163.,
-            11.,
-            p.muted,
-            &format!("{}–{} / {}", first + 1, end, count),
-        );
-        let mut y = h - 180.;
-        for j in first..end {
-            y -= 32.;
-            let (name, selected, action) = if app.browsing {
-                (GROUPS[j], j == app.group, Action::Group(j))
-            } else {
-                (
-                    SCENES[app.expanded][j].0,
-                    app.expanded == app.group && app.scene == j,
-                    Action::Scene(j),
-                )
-            };
-            let r = Rect::new(12., y, 208., 30.);
+        let top = app.tree_top();
+        for (index, (g, item)) in app.library.visible(rows).enumerate() {
+            let y = top - (index + 1) as f64 * crate::scene_tree::ROW;
+            let r = Rect::new(9., y, 208., 25.);
+            let active = g == app.group;
+            let selected = active && item == Some(app.scene);
+            let action = item.map_or(Action::Group(g), |i| Action::Scene(g, i));
             let hot = u.hit(r, action);
-            if hot || selected {
-                u.panel(r, 6., if selected { p.selected } else { p.raised })
+            if selected || hot {
+                u.panel(r, 5., if selected { p.selected } else { p.raised });
             }
-            if selected {
-                u.panel(Rect::new(12., y + 5., 3., 20.), 1.5, p.accent)
-            }
-            u.label(
-                23.,
-                y + 15.,
-                if name.len() > 25 { 11. } else { 13. },
-                if selected { p.accent } else { p.text },
-                name,
-            );
-            if app.browsing {
-                u.label(192., y + 15., 11., p.muted, &SCENES[j].len().to_string());
+            if let Some(i) = item {
+                u.panel(
+                    Rect::new(21., y, if selected { 3. } else { 1. }, 26.),
+                    0.,
+                    if selected { p.accent } else { p.raised },
+                );
+                let name = SCENES[g][i].0;
+                let mut size = 13.;
+                while size > 9. {
+                    u.ctx.set_font_size(size);
+                    if u.ctx.measure_text(name).is_none_or(|m| m.width <= 177.) {
+                        break;
+                    }
+                    size -= 0.5;
+                }
+                u.label(
+                    35.,
+                    y + 13.,
+                    size,
+                    if selected { p.accent } else { p.text },
+                    name,
+                );
+            } else {
+                let ink = if active { p.accent } else { p.text };
+                // Draw the disclosure mark directly so it works with every UI font.
+                u.panel(Rect::new(17., y + 12., 9., 1.6), 0.8, ink);
+                if !app.library.open[g] {
+                    u.panel(Rect::new(20.7, y + 8.3, 1.6, 9.), 0.8, ink);
+                }
+                u.label(35., y + 13., 13., ink, GROUPS[g]);
+                u.label(190., y + 13., 11., p.muted, &SCENES[g].len().to_string());
             }
         }
-        if rows < count {
-            y -= 34.;
-            if first > 0 {
-                u.button(
-                    Rect::new(12., y, 99., 28.),
-                    Action::Scroll(-(rows as isize)),
-                    "\u{f077}  Previous",
-                    false,
-                )
-            }
-            if end < count {
-                u.button(
-                    Rect::new(118., y, 102., 28.),
-                    Action::Scroll(rows as isize),
-                    "More  \u{f078}",
-                    false,
-                )
-            }
+        if let Some((track, thumb)) = app.library.bar(top, rows) {
+            u.panel(Rect::new(224., track.y, 1., track.height), 0., p.raised);
+            u.panel(thumb, 2.5, p.muted);
         }
         let counts = app.counts;
-        let metrics = [
-            ("Bodies", counts[0]),
-            ("Awake", counts[5]),
-            ("Contacts", counts[2]),
-        ];
-        if y <= 177. {
-            u.label(
-                18.,
-                62.,
-                11.,
-                p.muted,
-                &format!("{} bodies    /    {} contacts", counts[0], counts[2]),
-            );
-        } else {
-            u.panel(Rect::new(20., 164., 192., 1.), 0., p.raised);
-            u.label(20., 144., 11., p.muted, "PHYSICS");
-            for (i, (name, value)) in metrics.iter().enumerate() {
-                let y = 118. - i as f64 * 27.;
-                u.label(20., y, 13., p.muted, name);
-                u.label(162., y, 13., p.text, &format!("{value:.0}"));
-            }
-        }
+        u.label(
+            18.,
+            62.,
+            11.,
+            p.muted,
+            &format!("{} bodies    /    {} contacts", counts[0], counts[2]),
+        );
         let top = h - 47.;
         u.button(
             Rect::new(248., top, 92., 34.),

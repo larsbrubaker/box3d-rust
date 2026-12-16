@@ -24,8 +24,9 @@ repository root with a recent stable Rust toolchain.
 cargo run --release --manifest-path demo/native/Cargo.toml
 ```
 
-Choose **All categories** in the left pane to browse 215 entries across 23
-categories. Scroll the list or use Previous and More. The catalog includes all
+Browse 215 scenes across 23 categories in the sidebar. Open several categories
+at once or choose **Expand all**, then click a scene. Try [Benchmark → Washer](https://larsbrubaker.github.io/box3d-rust/?scene=Benchmark%2FWasher)
+for a rotating drum filled with cubes. The catalog includes all
 211 registered upstream samples and four Studio extras. Some entries
 have fewer controls and diagnostics than the C++ samples.
 

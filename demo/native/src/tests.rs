@@ -368,3 +368,37 @@ fn collision_controls_cover_all_sources_and_cast_limits() {
         }
     }
 }
+
+#[test]
+fn tree_toggles_do_not_reset_simulation_and_leaves_select_across_groups() {
+    let mut app = Studio::default();
+    app.set_bounds(Rect::new(0., 0., 1280., 800.));
+    let stacking = GROUPS.iter().position(|&name| name == "Stacking").unwrap();
+    let benchmark = GROUPS.iter().position(|&name| name == "Benchmark").unwrap();
+    app.load(stacking, 0);
+    app.act(Action::Step);
+    app.act(Action::Expand(false));
+    app.act(Action::Group(stacking));
+    app.act(Action::Group(benchmark));
+    assert_eq!((app.group, app.steps), (stacking, 1));
+    let washer = SCENES[benchmark]
+        .iter()
+        .position(|s| s.0 == "Washer")
+        .unwrap();
+    app.act(Action::Scene(benchmark, washer));
+    assert_eq!(app.name(), "Washer");
+    assert!(app.library.open[stacking] && app.library.open[benchmark]);
+
+    let rotation = |s: &Studio| {
+        s.frame
+            .poses
+            .chunks_exact(13)
+            .find(|p| p[11] == 1.)
+            .unwrap()[5]
+    };
+    let before = rotation(&app);
+    app.act(Action::Step);
+    app.refresh();
+    assert_ne!(before, rotation(&app));
+    assert!(app.camera.distance >= 59.);
+}

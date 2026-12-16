@@ -71,15 +71,12 @@ fn grid(p:vec2f)->f32 {
     color+=s.color.rgb*max(-n.y,0.)*.33;
     let lines=(.042*grid(s.p.xz)+.052*grid(s.p.xz/5.))*camera.options.x;
     let bright=camera.options.z>.5;
-    let sky=select(vec3f(.115,.156,.225),vec3f(.90,.93,.97),bright);
     if bright {color=color*1.13+vec3f(.018,.025,.042);}
     if s.color.a>.5 && n.y>.9 {
         let night=(vec3f(.15,.196,.265)+lines)*(.48+.58*lit);
         let day=(vec3f(.83,.87,.92)-lines*1.45)*mix(vec3f(.61,.68,.78),vec3f(1.),lit);
         color=select(night,day,bright);
     }
-    let fog=smoothstep(1.08,2.2,distance(camera.eye.xyz,s.p)/camera.eye.w);
-    color=mix(color,sky,fog);
     if camera.options.y>.5 {color=pow(color,vec3f(2.2));}
     return vec4f(color,1.);
 }

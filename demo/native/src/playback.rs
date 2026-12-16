@@ -283,6 +283,7 @@ impl Studio {
             .visit(|_, b| self.grab.move_to(offset_pos(b, vector(p))));
     }
     pub fn release(&mut self) {
+        self.library.release();
         if let Some(Drag::Grab(pull)) = self.drag.take() {
             self.family().visit(|w, _| {
                 self.grab.end(w);
