@@ -36,6 +36,17 @@ mod world;
 use catalog::{GROUPS, SCENES};
 const DT: f32 = 1. / 60.;
 const SPEEDS: [f32; 4] = [0.25, 0.5, 1., 2.];
+fn movement_index(key: &Key) -> Option<usize> {
+    match key {
+        Key::ArrowUp => Some(0),
+        Key::ArrowLeft => Some(1),
+        Key::ArrowDown => Some(2),
+        Key::ArrowRight => Some(3),
+        Key::Char(c) => "wasd ".find(c.to_ascii_lowercase()),
+        _ => None,
+    }
+}
+
 enum Drag {
     Orbit,
     Pan,
@@ -477,14 +488,10 @@ impl Widget for Studio {
             Event::MouseWheel { pos, delta_y, .. } if self.viewport().contains(logical(*pos)) => {
                 self.zoom(*delta_y as f32);
             }
-            Event::KeyDown {
-                key: Key::Char(c), ..
-            }
-            | Event::KeyUp {
-                key: Key::Char(c), ..
-            } if self.controlled() && "wasd ".contains(c.to_ascii_lowercase()) => {
-                let index = "wasd ".find(c.to_ascii_lowercase()).unwrap();
-                self.keys[index] = matches!(e, Event::KeyDown { .. });
+            Event::KeyDown { key, .. } | Event::KeyUp { key, .. }
+                if self.controlled() && movement_index(key).is_some() =>
+            {
+                self.keys[movement_index(key).unwrap()] = matches!(e, Event::KeyDown { .. });
             }
             Event::KeyDown {
                 key: Key::Char(c), ..

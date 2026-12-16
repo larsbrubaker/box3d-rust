@@ -32,7 +32,7 @@ have fewer controls and diagnostics than the C++ samples.
 
 - Drag to orbit, right-drag to pan and scroll to zoom by 1.2× per notch. Click an axis for an aligned view.
 - Ctrl-drag (or Command-drag) to grab a dynamic body. Shift-click to launch a sphere.
-- WASD drives the car or moves a character. In Wagon, W/S change gait, A/D steer and Space halts. Space jumps in character scenes.
+- Arrow keys or WASD drive the car or move a character. In Wagon, Up/Down or W/S change gait, Left/Right or A/D steer and Space halts. Space jumps in character scenes.
   Ctrl-drag moves shape B in manifold scenes and Shift-drag rotates it.
 - Use Pause or Play for playback. Space also toggles playback outside movement
   scenes. Period advances one frame, R resets and F restores the camera.

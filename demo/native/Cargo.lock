@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "box3d-native"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "agg-gui",
  "agg-gui-shell",

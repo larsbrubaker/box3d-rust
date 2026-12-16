@@ -607,15 +607,15 @@ impl<'a> Ui<'a> {
                 p.text,
                 &format!("Gait   {}", super::wagon_gait()),
             );
-            "W / S   Change gait       A / D   Steer       Space   Halt       Scroll   Zoom"
+            "Up / Down or W / S   Gait     Left / Right or A / D   Steer     Space   Halt"
         } else if app.name() == "Raycast Vehicle" {
-            "WASD   Drive       Space   Brake       Drag   Orbit       Scroll   Zoom"
+            "Arrows / WASD   Drive       Space   Brake       Drag   Orbit       Scroll   Zoom"
         } else if app.name() == "Contact" {
-            "WASD   Roll and collect       Drag   Orbit       Scroll   Zoom"
+            "Arrows / WASD   Roll and collect       Drag   Orbit       Scroll   Zoom"
         } else if app.name() == "Driving" {
-            "WASD   Drive       Drag   Orbit       Scroll   Zoom"
+            "Arrows / WASD   Drive       Drag   Orbit       Scroll   Zoom"
         } else if app.controlled() {
-            "WASD   Move       Space   Jump       Drag   Orbit       Scroll   Zoom"
+            "Arrows / WASD   Move       Space   Jump       Drag   Orbit       Scroll   Zoom"
         } else if matches!(app.name(), "CapsulePlane" | "MoverOverlap") {
             "Ctrl + drag   Move capsule       Drag   Orbit       Scroll   Zoom"
         } else if matches!(app.name(), "Ghost Oracle" | "Hull 2D" | "Encroach Cast") {

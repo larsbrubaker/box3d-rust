@@ -402,3 +402,39 @@ fn tree_toggles_do_not_reset_simulation_and_leaves_select_across_groups() {
     assert_ne!(before, rotation(&app));
     assert!(app.camera.distance >= 59.);
 }
+
+#[cfg(test)]
+#[test]
+fn cursor_keys_move_and_release() {
+    use crate::*;
+    let mut app = Studio::default();
+    let g = GROUPS.iter().position(|&g| g == "Character").unwrap();
+    let i = SCENES[g]
+        .iter()
+        .position(|s| s.0 == "Geometric Mover")
+        .unwrap();
+    app.load(g, i);
+    for (key, index) in [
+        (Key::ArrowUp, 0),
+        (Key::ArrowLeft, 1),
+        (Key::ArrowDown, 2),
+        (Key::ArrowRight, 3),
+    ] {
+        app.on_event(&Event::KeyDown {
+            key: key.clone(),
+            modifiers: Default::default(),
+        });
+        assert!(app.keys[index]);
+        app.on_event(&Event::KeyUp {
+            key,
+            modifiers: Default::default(),
+        });
+        assert!(!app.keys[index]);
+    }
+    app.on_event(&Event::KeyDown {
+        key: Key::ArrowRight,
+        modifiers: Default::default(),
+    });
+    app.on_event(&Event::FocusLost);
+    assert!(!app.keys.iter().any(|&held| held));
+}
