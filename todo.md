@@ -6,11 +6,12 @@ it entirely. If this file ever describes finished work, that's a bug — clean i
 up in the same commit that finishes the work.
 
 Read `CLAUDE.md` first: the pinned C reference is `box3d-cpp-reference/`
-(never upstream), ports must match C behavior exactly, and the dynamics-core
+(never upstream), ports must match C behavior exactly (but for its "Ahead of C" list), and the dynamics-core
 bring-up rules apply to everything below.
 
 **Milestone note (context, not a task): the port is functionally complete and
-bit-exact with the C scalar reference in both precision modes. Everything
+bit-exact with the C scalar reference in both precision modes, but for the
+departures `CLAUDE.md` lists under "Ahead of C". Everything
 below is quality, presentation, and release work — not core physics.**
 
 **Demo track note (context, not a task): Samples App coverage is complete

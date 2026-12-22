@@ -63,7 +63,7 @@ function (and our finished box2d-rust port at `../box2d-rust/`) is often the bes
 stone — but the pinned Box3D source is always the authority.
 
 ### Exact Behavioral Matching
-- Rust implementation must match C behavior exactly: same algorithms, same arithmetic, same edge cases
+- Rust implementation must match C behavior exactly: same algorithms, same arithmetic, same edge cases (the only exceptions are listed under "Ahead of C")
 - **Float precision is behavior.** Box3D does all math in `f32`. Never promote to `f64` for "extra accuracy", never reorder floating-point operations, never replace `x * x + y * y` with `hypot`. `(a + b) + c ≠ a + (b + c)` in floats.
 - **Determinism is a feature.** Box3D hand-rolls `b3Atan2` and `b3ComputeCosSin` specifically for cross-platform determinism. Never replace them with `f32::atan2` / `f32::sin_cos` — port the approximations bit-for-bit.
 - **Port the scalar path.** Upstream has SIMD (SSE2/Neon) in `src/simd.h` with a scalar fallback selected by `BOX3D_DISABLE_SIMD` / `B3_SIMD_NONE`. The port implements the scalar (`B3_SIMD_NONE`) path — it is the behavioral reference. SIMD acceleration may come later only if it stays bit-identical to the scalar results.
@@ -71,6 +71,12 @@ stone — but the pinned Box3D source is always the authority.
 - `BOX3D_DOUBLE_PRECISION` (large world mode) maps to the `double-precision` cargo feature; both configurations must build and pass tests.
 - C `B3_ASSERT` / `B3_VALIDATE` map to `debug_assert!`.
 - Box3D's arena/block allocators, free lists, and index-based object pools should be ported keying by `Vec` index, never by pointer/reference juggling.
+
+### Ahead of C
+
+A deliberate difference from C needs Lars's approval, a comment at the code, a test of the fault it fixes, and a line here. The C value stays beside every golden it changes. When a sync brings upstream's own fix, take upstream's and restore C's goldens.
+
+- **Capsule slanted across a mesh edge** (`collide_triangle_and_capsule`, approved 2026-12-22). C c49bcc6 makes a face contact that reads clear while the capsule sinks over the edge; here the closest points win when they are more than a linear slop deeper. Test: `collide_capsule_slanted_across_triangle_edge`.
 
 ### Dependency-Ordered Implementation
 Before implementing any function:

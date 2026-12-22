@@ -201,6 +201,13 @@ reference pin advances from `efca0c1`. Ported so far:
   route the new joint ops and def tags, and the joint snapshot generator
   covers the new payloads.
 
+### Fixed
+
+- A capsule slanted across a mesh edge no longer sinks over the edge: the
+  closest points win over a face contact that they are significantly deeper
+  than. This is ahead of C, which has the same fault, so the ragdoll, wave
+  pile and mesh mix determinism values differ from C's.
+
 ### Not ported
 
 - The CMake, pkg-config, CI, `.clang-format`, `.editorconfig`, Doxygen, and

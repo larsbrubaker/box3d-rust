@@ -117,7 +117,7 @@ suite.
 | World API: queries, casts, explode, character mover | ✅ | ✅ (test_body_query.c, test_mover.c) |
 | Dynamic character mover (samples/dynamic_mover.cpp as library code), save/restore | ✅ | ✅ (C sample trace + authored) |
 | Shape/Body public API (filters, materials, geometry set, per-shape queries) | ✅ | ✅ (test_shape.c, test_body.c) |
-| Determinism: bit-exact vs the C scalar build (both precision modes) | ✅ | ✅ (test_determinism.c) |
+| Determinism: bit-exact vs the C scalar build (both precision modes), but for the departures listed in `CLAUDE.md` under "Ahead of C" | ✅ | ✅ (test_determinism.c) |
 | Large world mode (`double-precision` feature = `BOX3D_DOUBLE_PRECISION`) | ✅ | ✅ (test_large_world.c) |
 | API completeness: introspection accessors, kinematic targets, wind | ✅ | ✅ (WorldTest/BodyTest remainders) |
 | Debug draw (b3DebugDraw / b3World_Draw) | ✅ | ✅ (authored) |
@@ -201,7 +201,8 @@ fn main() {
 ## Porting principles
 
 - **Exact behavioral match** — same algorithms, same `f32` arithmetic, same edge cases as the C
-  source. Floating-point operations are never reordered or "improved".
+  source. Floating-point operations are never reordered or "improved". The few deliberate
+  fixes ahead of C are listed in `CLAUDE.md`.
 - **Determinism preserved** — Box3D's hand-rolled `b3Atan2` and `b3ComputeCosSin` (built for
   cross-platform determinism) are ported bit-for-bit, never replaced with std functions.
 - **Tests ported too** — every module lands together with its portion of the C test suite.

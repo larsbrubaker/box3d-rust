@@ -1,5 +1,6 @@
 //! Port of `test/test_determinism.c`: falling-ragdoll sleep step and world
-//! transform hash must match the C scalar (`BOX3D_DISABLE_SIMD`) reference.
+//! transform hash must match the C scalar (`BOX3D_DISABLE_SIMD`) reference,
+//! except where the port is deliberately ahead of C (noted beside the values).
 //!
 //! The Rust port is serial, so the C worker-count loops cannot vary the schedule.
 //! Both precision modes have distinct golden values.
@@ -34,16 +35,19 @@ use crate::world::World;
 
 // Double precision accumulates body positions in double, so the settle/sleep
 // step and the state hash differ from the float build. Both modes are
-// internally deterministic. Values from test_determinism.c.
+// internally deterministic. Values from test_determinism.c, but for the
+// ragdoll, wave pile and mesh mix: those scenes put capsules on mesh edges,
+// where this port is ahead of C (CLAUDE.md, "Ahead of C"), so their values are
+// the port's own. The value C gives (at c49bcc6) is beside each; with that one rule taken
+// out of `collide_triangle_and_capsule` the port still reproduces them all.
 #[cfg(feature = "double-precision")]
-const RAGDOLL_SLEEP_STEP: i32 = 298;
+const RAGDOLL_SLEEP_STEP: i32 = 276; // C: 298
 #[cfg(feature = "double-precision")]
-const RAGDOLL_HASH: u32 = 0x7ACB_1AFA;
-// Ragdoll, wave pile and mesh drop use test/test_determinism.c at c49bcc6.
+const RAGDOLL_HASH: u32 = 0x0E37_DF71; // C: 0x7ACB_1AFA
 #[cfg(feature = "double-precision")]
-const WAVE_PILE_SLEEP_STEP: i32 = 316;
+const WAVE_PILE_SLEEP_STEP: i32 = 328; // C: 316
 #[cfg(feature = "double-precision")]
-const WAVE_PILE_HASH: u32 = 0x7CB7_D931;
+const WAVE_PILE_HASH: u32 = 0x1B0E_BBC1; // C: 0x7CB7_D931
 #[cfg(feature = "double-precision")]
 const QUERY_SPAWN_SLEEP_STEP: i32 = 242;
 #[cfg(feature = "double-precision")]
@@ -58,13 +62,13 @@ const MESH_DROP_SLEEP_STEP: i32 = 221;
 const MESH_DROP_HASH: u32 = 0x3395_4B85;
 
 #[cfg(not(feature = "double-precision"))]
-const RAGDOLL_SLEEP_STEP: i32 = 306;
+const RAGDOLL_SLEEP_STEP: i32 = 278; // C: 306
 #[cfg(not(feature = "double-precision"))]
-const RAGDOLL_HASH: u32 = 0xACFD_7F3B;
+const RAGDOLL_HASH: u32 = 0x4E3A_1C75; // C: 0xACFD_7F3B
 #[cfg(not(feature = "double-precision"))]
-const WAVE_PILE_SLEEP_STEP: i32 = 300;
+const WAVE_PILE_SLEEP_STEP: i32 = 281; // C: 300
 #[cfg(not(feature = "double-precision"))]
-const WAVE_PILE_HASH: u32 = 0x3155_DA54;
+const WAVE_PILE_HASH: u32 = 0xB863_E004; // C: 0x3155_DA54
 #[cfg(not(feature = "double-precision"))]
 const QUERY_SPAWN_SLEEP_STEP: i32 = 242;
 #[cfg(not(feature = "double-precision"))]
@@ -85,12 +89,12 @@ const ROLLING_MIX_HASH: u32 = 0xB7FB_CFC0;
 #[cfg(not(feature = "double-precision"))]
 const ROLLING_MIX_HASH: u32 = 0x56B2_50F7;
 
-// SingleMeshMixTest has no golden in test_determinism.c either. These come from the scalar C
+// SingleMeshMixTest has no golden in test_determinism.c either. The C values come from the scalar C
 // build (BOX3D_DISABLE_SIMD) of 8f3b2e1, run with one worker.
 #[cfg(feature = "double-precision")]
-const MESH_MIX_HASH: u32 = 0xDFA2_28FF;
+const MESH_MIX_HASH: u32 = 0x6D65_40B1; // C: 0xDFA2_28FF
 #[cfg(not(feature = "double-precision"))]
-const MESH_MIX_HASH: u32 = 0xA69A_877C;
+const MESH_MIX_HASH: u32 = 0xEA4C_F2A6; // C: 0xA69A_877C
 
 // Compare a serial world and a four-worker world against the same C trace.
 const REPEAT_RUNS: i32 = 2;
