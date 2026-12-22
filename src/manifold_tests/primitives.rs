@@ -547,6 +547,35 @@ fn collide_capsule_and_triangle_face_vs_edge() {
     ensure_small(edge.points[0].separation + 0.1, 0.05);
 }
 
+/// A capsule slanted 45 degrees across an edge, its axis 0.4 from the edge and 0.57 above the face
+/// where it crosses, overlaps by 0.1 at the edge while a face contact would read it 0.07 clear.
+#[test]
+fn collide_capsule_slanted_across_triangle_edge() {
+    let tri = unit_triangle();
+    let s = core::f32::consts::FRAC_1_SQRT_2;
+    let (offset, half) = (0.4 * s, 0.5 * s);
+    let capsule = Capsule {
+        center1: v(0.0, offset - half, -1.0 - offset - half),
+        center2: v(0.0, offset + half, -1.0 - offset + half),
+        radius: 0.5,
+    };
+    let mut points = [LocalManifoldPoint::default(); MAX_MANIFOLD_POINTS];
+    let mut manifold = LocalManifold::new(&mut points);
+    let mut cache = SimplexCache::default();
+    collide_triangle_and_capsule(
+        &mut manifold,
+        MAX_MANIFOLD_POINTS as i32,
+        &tri,
+        &capsule,
+        &mut cache,
+    );
+    assert_eq!(manifold.feature, TriangleFeature::Edge1);
+    assert_eq!(manifold.point_count, 1);
+    ensure_small(manifold.points[0].separation + 0.1, 1e-4);
+    ensure_small(manifold.normal.y - s, 1e-4);
+    ensure_small(manifold.normal.z + s, 1e-4);
+}
+
 #[test]
 fn collide_hull_and_triangle_face_overlap_and_separation() {
     let box_hull = make_box_hull(0.5, 0.5, 0.5);

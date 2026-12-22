@@ -464,10 +464,17 @@ pub fn collide_triangle_and_capsule(
                 },
             ];
 
-            if clip_segment_to_triangle_face(&mut segment, triangle_a, plane) {
-                let distance1 = plane_separation(plane, segment[0].position);
-                let distance2 = plane_separation(plane, segment[1].position);
+            let clipped = clip_segment_to_triangle_face(&mut segment, triangle_a, plane);
+            let distance1 = plane_separation(plane, segment[0].position);
+            let distance2 = plane_separation(plane, segment[1].position);
 
+            // Ahead of C: a capsule slanted across an edge is nearer the edge than its clipped
+            // segment is above the face, so a face contact reads clear while the capsule sinks
+            // over the edge. Let the closest points win when they are significantly deeper, as
+            // the edge does under deep penetration below.
+            let face_distance = min_float(distance1, distance2);
+            let linear_slop = crate::constants::linear_slop();
+            if clipped && face_distance <= distance_output.distance + linear_slop {
                 let normal = plane.normal;
                 let point1 = mul_sub(segment[0].position, 0.5 * (radius + distance1), normal);
                 let point2 = mul_sub(segment[1].position, 0.5 * (radius + distance2), normal);
